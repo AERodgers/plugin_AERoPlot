@@ -50,6 +50,42 @@ It can also draw the **intensity contour** alone or just the **spectrogram (and 
 
 **Spectrogram** always draws a spectrogram and offers a simplified interface without contour settings. It supports the same waveform and TextGrid options as PitchPlus.
 
+### **Normalize pitch contours**
+
+Choose **Praat > AERoPlot > Normalize pitch contours**. This batch workflow
+uses the native Praat form on all platforms. Enter a folder containing at least
+two `.wav` and `.TextGrid` pairs with matching basenames, representing
+repetitions of the same utterance. Enter the interval tier's name or number.
+The Sound and TextGrid time domains must match. Leading and trailing blank
+intervals are excluded; all intervals between the first and last labelled
+intervals are included. Repetitions must have the same number of intervals in
+that span, in corresponding order. Label differences are reported as warnings;
+check that the annotations genuinely correspond before interpreting results.
+Unmatched files, invalid tiers and recordings without usable pitch stop the run.
+
+The script averages the duration of each corresponding interval across
+repetitions. By default, it samples each interval at 20 positions, from 0% to
+95% in steps of 5%. A sample's pseudo-time is the sum of preceding mean
+durations plus its fractional position times its own interval's mean duration.
+Autocorrelation pitch settings can be adjusted in the form. Each repetition is
+centered on the median of its voiced pitch frames over the selected interval
+span, in semitones re 1 Hz. Thus the normalized value is
+`12 * log2(F0 in Hz) - median(12 * log2(F0 in Hz))`; the reference and the
+original Hz values are retained in the output. This does not correct pitch
+tracking errors. Unvoiced samples remain undefined and lines do not bridge
+unvoiced pitch frames.
+
+Choose whether to draw and save individual contours and/or a superimposed plot.
+The final plot remains in Praat's Picture window. Each run creates a new
+`normalized_pitch` folder (or a numbered variant) inside the output folder;
+it contains a mean-duration TSV, a TSV per repetition, and requested PNGs.
+Contour tables include the interval number, fractional position, original and
+pseudo times, Hz, median-relative semitones, reference median, and a
+`connect_from_previous` flag for preserving unvoiced gaps when plotting the
+table elsewhere. The output folder shares AERoPlot's most recently specified
+image save folder; leave it blank to use that folder. Existing output is not
+overwritten.
+
 ### **Line spectrum**
 
 Select a Sound, optionally with a TextGrid, and choose **AERoPlot > Line
@@ -183,6 +219,11 @@ For formants-over-time plots with relative time, each combination of main factor
 Formants-over-time ellipses describe each comparison-factor and sequencing-factor group separately for each formant. Display jitter does not change their centres or spread.
 
 The Praat scripts in [tests](tests) provide batch tests for shared helpers, image saving and line-spectrum analysis, plus interactive plot smoke tests. For batch tests, put Praat's options before the script filename, for example `Praat --no-plugins --no-pref-files --run tests/shared_helpers.praat`; these flags avoid loading installed plug-ins or changing preferences. The image-save test also takes an absolute path to a test folder that does not yet exist, for example `Praat --no-plugins --no-pref-files --run tests/image_save.praat C:\temp\aeroplot-image-test`, and leaves its test files there for inspection and removal. Run the plot smoke tests from Praat's GUI; their settings windows require choosing **Draw**, **Draw & Exit**, or **Cancel**.
+
+`tests\normalized_pitch.praat` takes an absolute path to a new test folder and
+checks batch normalization, gap handling, plot output and invalid inputs. Praat
+7 may require `--FULL-TRUST` for this test's file operations; use it only for
+scripts you trust.
 
 On Windows, run `tests\table_tier_references_isolated.ps1` with `-Praat` and a
 new `-TestDirectory` to check tier name and number resolution, ambiguity and

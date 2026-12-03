@@ -13,6 +13,7 @@
 Add menu command: "Objects", "Praat", "--", "", 0, ""
 Add menu command: "Objects", "Praat", "AERoPlot", "", 0, ""
 Add menu command: "Objects", "Praat", "Load example sound and text grid...", "AERoPlot", 1, "plotScripts/loadExamples.praat"
+Add menu command: "Objects", "Praat", "Normalize pitch contours", "AERoPlot", 1, "plotScripts/normalizePitchContours.praat"
 # The interface choice only matters on Windows, where there is a second interface.
 if environment$("OS") = "Windows_NT"
     Add menu command: "Objects", "Praat", "--", "AERoPlot", 1, ""
