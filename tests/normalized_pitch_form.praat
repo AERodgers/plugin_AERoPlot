@@ -96,6 +96,13 @@ assert fileReadable(output_folder$ + "/normalized_pitch/rep_1_normalized_pitch.t
 assert input_folder$ = input$ and interval_tier$ = "syllable" and colour_scheme = 3
 assert output_folder$ = test_folder$ + "/remembered output"
 assert save_individual_plots = 0 and save_superimposed_plot = 0
+sentinel = Create Sound from formula: "selection sentinel", 1, 0, 0.1, 16000, "0"
+asserterror no tier matches
+runScript: "../plotScripts/normalizePitchContours.praat", input$, "missing", 20,
+... 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14, 999, 0,
+... "Current AERoPlot palette", "", explicit$, 0, 0, "300 dpi"
+assert numberOfSelected() = 1 and selected("Sound") = sentinel
+removeObject: sentinel
 settingsBefore$ = readFile$(varsDir$ + "normalized_pitch_ui.var")
 asserterror Input folder does not exist
 runScript: "normalized_pitch_error.praat", input$, explicit$, "settings failure"

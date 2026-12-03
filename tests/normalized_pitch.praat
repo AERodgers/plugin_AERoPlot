@@ -161,10 +161,14 @@ grid = Create TextGrid: 0, 1, "syllable", ""
 Set interval text: 1, 1, "orphan"
 Save as text file: skipInput$ + "/aa_orphan.TextGrid"
 Save as text file: skipInput$ + "/ab_mismatch.TextGrid"
+Save as text file: skipInput$ + "/ac_wrong_sound.TextGrid"
+Save as text file: skipInput$ + "/ac_wrong_sound.wav"
 removeObject: grid
 sound = Create Sound from formula: "short", 1, 0, 0.5, 16000, "0.5*sin(2*pi*120*x)"
 Save as WAV file: skipInput$ + "/ab_mismatch.wav"
 Save as WAV file: skipInput$ + "/zz_orphan.wav"
+Save as WAV file: skipInput$ + "/ad_wrong_grid.wav"
+Save as WAV file: skipInput$ + "/ad_wrong_grid.TextGrid"
 removeObject: sound
 @normalizedPitchBatch: skipInput$, "syllable", 20, 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14,
 ... skipOutput$, 0, 0, 1, 999, 0
@@ -174,6 +178,8 @@ skipRun$ = skipOutput$ + "/normalized_pitch"
 assert fileReadable(skipRun$ + "/rep1_normalized_pitch.tsv")
 assert fileReadable(skipRun$ + "/rep2_normalized_pitch.tsv")
 assert not fileReadable(skipRun$ + "/ab_mismatch_normalized_pitch.tsv")
+assert not fileReadable(skipRun$ + "/ac_wrong_sound_normalized_pitch.tsv")
+assert not fileReadable(skipRun$ + "/ad_wrong_grid_normalized_pitch.tsv")
 means = Read Table from tab-separated file: skipRun$ + "/mean_interval_durations.tsv"
 value = Get value: 1, "mean_duration_s"
 assert abs(value - 0.35) < 1e-8
@@ -215,15 +221,38 @@ createFolder: emptyInput$
 grid = Read from file: singleInput$ + "/orphan.TextGrid"
 Save as text file: emptyInput$ + "/orphan.TextGrid"
 removeObject: grid
+sentinel = Create Sound from formula: "selection sentinel", 1, 0, 0.1, 16000, "0"
 asserterror at least one usable TextGrid and WAV pair
 runScript: "normalized_pitch_error.praat", emptyInput$, emptyOutput$, "no pairs"
+assert numberOfSelected() = 1 and selected("Sound") = sentinel
 assert not folderExists(emptyOutput$ + "/normalized_pitch")
+removeObject: sentinel
 
+sentinel = Create Sound from formula: "selection sentinel", 1, 0, 0.1, 16000, "0"
 asserterror no tier matches
 runScript: "normalized_pitch_error.praat", input$, output$, "missing tier"
+assert numberOfSelected() = 1 and selected("Sound") = sentinel
 assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
+asserterror No object
+selectObject: "TextGrid rep1"
+asserterror No object
+selectObject: "Sound rep1"
+removeObject: sentinel
 asserterror AERoPlot colour palette not found
 runScript: "normalized_pitch_error.praat", input$, output$, "missing palette"
+assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
+invalidPalette$ = input$ + "/invalid_rgb.palette"
+writeFileLine: invalidPalette$, "['rgb(255.1,0,0)']"
+appendFileLine: invalidPalette$, "Red"
+invalidBefore$ = readFile$(invalidPalette$)
+sentinel = Create Sound from formula: "selection sentinel", 1, 0, 0.1, 16000, "0"
+asserterror RGB values outside 0-255
+runScript: "normalized_pitch_error.praat", input$, output$, "invalid rgb"
+assert readFile$(invalidPalette$) = invalidBefore$
+assert numberOfSelected() = 1 and selected("Sound") = sentinel
+removeObject: sentinel
+asserterror Invalid autocorrelation pitch settings
+runScript: "normalized_pitch_error.praat", input$, output$, "undefined settings"
 assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
 asserterror Interval count differs
 runScript: "normalized_pitch_error.praat", input$, output$, "mismatched intervals"
@@ -239,6 +268,36 @@ removeObject: grid
 asserterror No voiced pitch values
 runScript: "normalized_pitch_error.praat", input$, output$, "unvoiced"
 assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
+asserterror No object
+selectObject: "Pitch rep1"
+asserterror No object
+selectObject: "Pitch rep2"
+
+noSamplesInput$ = test_folder$ + "/no samples input"
+noSamplesOutput$ = test_folder$ + "/no samples output"
+createFolder: noSamplesInput$
+sound = Create Sound from formula: "voiced", 1, 0, 1, 16000, "0.5*sin(2*pi*120*x)"
+Save as WAV file: noSamplesInput$ + "/voiced.wav"
+pitch = To Pitch (ac): 0, 60, 15, "no", 0.03, 0.45, 0.01, 0.35, 0.14, 400
+smoothed = Smooth: 19
+smoothedName$ = selected$()
+removeObject: sound, pitch, smoothed
+grid = Create TextGrid: 0, 1, "syllable", ""
+Set interval text: 1, 1, "whole"
+Save as text file: noSamplesInput$ + "/voiced.TextGrid"
+removeObject: grid
+sentinel = Create Sound from formula: "selection sentinel", 1, 0, 0.1, 16000, "0"
+asserterror No voiced pitch was found at the requested sample points
+runScript: "normalized_pitch_error.praat", noSamplesInput$, noSamplesOutput$, "no voiced samples"
+assert numberOfSelected() = 1 and selected("Sound") = sentinel
+assert not folderExists(noSamplesOutput$ + "/normalized_pitch")
+asserterror No object
+selectObject: "Pitch voiced"
+asserterror No object
+selectObject: smoothedName$
+asserterror No object
+selectObject: "Table voiced_normalized_pitch"
+removeObject: sentinel
 writeInfoLine: "Normalized pitch tests passed."
 
 include ../plotScripts/_ui_common.praat

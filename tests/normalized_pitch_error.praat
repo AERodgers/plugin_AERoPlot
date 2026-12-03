@@ -14,6 +14,17 @@ if case$ = "settings failure"
 elsif case$ = "missing palette"
     @normalizedPitchPalette: input_folder$ + "/", "missing"
     exitScript: "Expected the palette to be missing."
+elsif case$ = "invalid rgb"
+    @normalizedPitchPalette: input_folder$ + "/", "invalid_rgb"
+    exitScript: "Expected invalid RGB values to be rejected."
+elsif case$ = "undefined settings"
+    @normalizedPitchBatch: input_folder$, tier$, 20, undefined, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14,
+    ... output_folder$, 0, 0, 1, 999, 0
+    exitScript: "Expected undefined pitch settings to be rejected."
+elsif case$ = "no voiced samples"
+    @normalizedPitchBatch: input_folder$, tier$, 1, 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14,
+    ... output_folder$, 0, 0, 1, 19, 0
+    exitScript: "Expected the requested sample point to be unvoiced."
 elsif case$ = "invalid colour names"
     @normalizedPitchManageColours: 2, 7, "invalid_names"
     exitScript: "Expected invalid colour names to be rejected."

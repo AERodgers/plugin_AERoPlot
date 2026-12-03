@@ -3,15 +3,24 @@
 procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .timeStep, .candidates,
 ... .silence, .voicing, .octave, .jump, .voiced, .output$, .individual, .overlay, .dpi,
 ... .smoothing, .warnJumps
+    .originalSelection# = selected#()
+    .sound = 0
+    .grid = 0
+    .pitchCount = 0
+    .tableCount = 0
     .input$ = replace$(.input$, "\", "/", 0)
     .output$ = replace$(.output$, "\", "/", 0)
     if not folderExists(.input$)
         exitScript: "Input folder does not exist: " + .input$
     endif
-    if .points < 1 or .points != floor(.points)
+    if .points = undefined or .points < 1 or .points != floor(.points)
         exitScript: "Points per interval must be a positive integer."
     endif
-    if .floor <= 0 or .ceiling <= .floor or .timeStep < 0 or .candidates < 2 or
+    if .floor = undefined or .ceiling = undefined or .timeStep = undefined or .candidates = undefined or
+    ... .silence = undefined or .voicing = undefined or .octave = undefined or .jump = undefined or
+    ... .voiced = undefined or .smoothing = undefined or
+    ... .floor <= 0 or .ceiling <= .floor or .timeStep < 0 or .candidates < 2 or
+    ... .candidates != floor(.candidates) or
     ... .silence < 0 or .silence > 1 or .voicing < 0 or .voicing > 1 or
     ... .octave < 0 or .jump < 0 or .voiced < 0 or .smoothing <= 0
         exitScript: "Invalid autocorrelation pitch settings. Check the floor, ceiling, time step, candidates, thresholds and costs."
@@ -31,19 +40,31 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
             appendInfoLine: "Warning: skipping ", .candidateGrid$, ": no matching WAV file."
         else
             .sound = Read from file: .candidateWav$
-            .soundStart = Get starting time
-            .soundEnd = Get end time
-            .grid = Read from file: .input$ + "/" + .candidateGrid$
-            .gridStart = Get starting time
-            .gridEnd = Get end time
-            removeObject: .sound, .grid
-            if abs(.soundStart - .gridStart) > 0.000001 or abs(.soundEnd - .gridEnd) > 0.000001
-                appendInfoLine: "Warning: skipping ", .candidateName$, ": Sound and TextGrid time domains differ."
+            if left$(selected$(), 6) != "Sound "
+                appendInfoLine: "Warning: skipping ", .candidateName$, ": the WAV file is not a Sound."
+                removeObject: .sound
+                .sound = 0
             else
-                .count += 1
-                .gridName$[.count] = .candidateGrid$
-                .name$[.count] = .candidateName$
-                .wav$[.count] = .candidateWav$
+                .soundStart = Get starting time
+                .soundEnd = Get end time
+                .grid = Read from file: .input$ + "/" + .candidateGrid$
+                if left$(selected$(), 9) != "TextGrid "
+                    appendInfoLine: "Warning: skipping ", .candidateName$, ": the TextGrid file is not a TextGrid."
+                else
+                    .gridStart = Get starting time
+                    .gridEnd = Get end time
+                    if abs(.soundStart - .gridStart) > 0.000001 or abs(.soundEnd - .gridEnd) > 0.000001
+                        appendInfoLine: "Warning: skipping ", .candidateName$, ": Sound and TextGrid time domains differ."
+                    else
+                        .count += 1
+                        .gridName$[.count] = .candidateGrid$
+                        .name$[.count] = .candidateName$
+                        .wav$[.count] = .candidateWav$
+                    endif
+                endif
+                removeObject: .sound, .grid
+                .sound = 0
+                .grid = 0
             endif
         endif
     endfor
@@ -59,7 +80,7 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
     endfor
     removeObject: .wavs, .grids
     if .count = 0
-        exitScript: "The input folder must contain at least one usable TextGrid and WAV pair."
+        @normalizedPitchAbort: "The input folder must contain at least one usable TextGrid and WAV pair."
     elsif .count = 1
         appendInfoLine: "Only one usable pair: interval durations will remain unchanged."
     endif
@@ -67,7 +88,16 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
     for .r to .count
         .sound = Read from file: .wav$[.r]
         .grid = Read from file: .input$ + "/" + .gridName$[.r]
+        .previousSoftErrors = 0
+        if variableExists("aeroSoftErrors")
+            .previousSoftErrors = aeroSoftErrors
+        endif
+        aeroSoftErrors = 1
         @resolveTierNumber: .grid, .tier$, "Interval tier in " + .gridName$[.r], "interval"
+        aeroSoftErrors = .previousSoftErrors
+        if resolveTierNumber.error$ != ""
+            @normalizedPitchAbort: resolveTierNumber.error$
+        endif
         .tierNumber = resolveTierNumber.tier
         selectObject: .grid
         .total = Get number of intervals: .tierNumber
@@ -84,13 +114,13 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
             endif
         endfor
         if .first = 0
-            exitScript: "The selected tier has no labelled intervals in " + .gridName$[.r]
+            @normalizedPitchAbort: "The selected tier has no labelled intervals in " + .gridName$[.r]
         endif
         .n = .last - .first + 1
         if .r = 1
             .intervals = .n
         elsif .n != .intervals
-            exitScript: "Interval count differs in " + .gridName$[.r] + ". Check the annotations."
+            @normalizedPitchAbort: "Interval count differs in " + .gridName$[.r] + ". Check the annotations."
         endif
         for .i to .intervals
             .index = .first + .i - 1
@@ -105,7 +135,7 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
             endif
             .duration = .end[.r,.i] - .start[.r,.i]
             if .duration <= 0
-                exitScript: "An interval has non-positive duration in " + .gridName$[.r]
+                @normalizedPitchAbort: "An interval has non-positive duration in " + .gridName$[.r]
             endif
             if .r = 1
                 .mean[.i] = 0
@@ -115,10 +145,11 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
         selectObject: .sound
         .pitch[.r] = To Pitch (ac): .timeStep, .floor, .candidates, "no",
         ... .silence, .voicing, .octave, .jump, .voiced, .ceiling
+        .pitchCount = .r
+        .analysisPitch[.r] = .pitch[.r]
         if .warnJumps
             @normalizedPitchWarnJumps: .pitch[.r], .name$[.r], .start[.r,1], .end[.r,.intervals]
         endif
-        .analysisPitch[.r] = .pitch[.r]
         if .smoothing != 999
             selectObject: .pitch[.r]
             .analysisPitch[.r] = Smooth: .smoothing
@@ -126,9 +157,11 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
         selectObject: .analysisPitch[.r]
         .median[.r] = Get quantile: .start[.r,1], .end[.r,.intervals], 0.5, "semitones re 1 Hz"
         if .median[.r] = undefined
-            exitScript: "No voiced pitch values in the selected intervals of " + .name$[.r]
+            @normalizedPitchAbort: "No voiced pitch values in the selected intervals of " + .name$[.r]
         endif
         removeObject: .sound, .grid
+        .sound = 0
+        .grid = 0
     endfor
 
     .duration = 0
@@ -147,6 +180,7 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
         .voicedSamples = 0
         .table[.r] = Create Table with column names: .name$[.r] + "_normalized_pitch", .rows,
         ... "interval proportion real_time_s pseudo_time_s raw_f0_Hz f0_Hz f0_relative_ST median_f0_ST_re_1Hz connect_from_previous"
+        .tableCount = .r
         for .i to .intervals
             for .p from 0 to .points - 1
                 .row = (.i - 1) * .points + .p + 1
@@ -199,7 +233,7 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
             endfor
         endfor
         if .voicedSamples = 0
-            exitScript: "No voiced pitch was found at the requested sample points in " + .name$[.r] + ". Increase the points per interval."
+            @normalizedPitchAbort: "No voiced pitch was found at the requested sample points in " + .name$[.r] + ". Increase the points per interval."
         endif
     endfor
 
@@ -272,6 +306,28 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
         removeObject: .table[.r], .pitch[.r]
     endfor
     removeObject: .meanTable
+endproc
+
+procedure normalizedPitchAbort: .message$
+    if normalizedPitchBatch.sound
+        removeObject: normalizedPitchBatch.sound
+    endif
+    if normalizedPitchBatch.grid
+        removeObject: normalizedPitchBatch.grid
+    endif
+    for .r to normalizedPitchBatch.tableCount
+        removeObject: normalizedPitchBatch.table[.r]
+    endfor
+    for .r to normalizedPitchBatch.pitchCount
+        if normalizedPitchBatch.analysisPitch[.r] != normalizedPitchBatch.pitch[.r]
+            removeObject: normalizedPitchBatch.analysisPitch[.r]
+        endif
+        removeObject: normalizedPitchBatch.pitch[.r]
+    endfor
+    if size(normalizedPitchBatch.originalSelection#) > 0
+        selectObject: normalizedPitchBatch.originalSelection#
+    endif
+    exitScript: .message$
 endproc
 
 procedure normalizedPitchWarnJumps: .pitch, .name$, .start, .end
@@ -436,6 +492,7 @@ procedure normalizedPitchPaletteName: .scheme, .other$
 endproc
 
 procedure normalizedPitchPalette: .directory$, .name$
+    .originalSelection# = selected#()
     .name$ = replace$(.name$, " ", "_", 0)
     if .name$ = "" or index(.name$, "/") or index(.name$, "\") or index(.name$, "..")
         exitScript: "Enter an AERoPlot palette name, such as current."
@@ -450,14 +507,34 @@ procedure normalizedPitchPalette: .directory$, .name$
     .strings = Read Strings from raw text file: .path$
     .lines = Get number of strings
     if .lines < 2
+        removeObject: .strings
+        if size(.originalSelection#) > 0
+            selectObject: .originalSelection#
+        endif
         exitScript: "Invalid AERoPlot palette: " + .path$
     endif
     .rgb$ = Get string: 1
     removeObject: .strings
+    if size(.originalSelection#) > 0
+        selectObject: .originalSelection#
+    endif
     @decodeCB_JS_RGB: .rgb$, "normalizedPitchPalette.size", "normalizedPitchPalette.colour$"
     if decodeCB_JS_RGB.error or .size < 1
         exitScript: "Invalid AERoPlot palette: " + .path$
     endif
+    .components$ = replace$(.rgb$, "'rgb(", "", 0)
+    .components$ = replace$(.components$, ")'", "", 0)
+    .components$ = replace$(replace$(.components$, "[", "", 0), "]", "", 0)
+    @csvLine2Array: .components$, "normalizedPitchPalette.componentCount", "normalizedPitchPalette.component$"
+    if .componentCount != .size * 3
+        exitScript: "Invalid AERoPlot palette: " + .path$
+    endif
+    for .i to .componentCount
+        .component = number(.component$[.i])
+        if .component = undefined or .component < 0 or .component > 255
+            exitScript: "AERoPlot palette has RGB values outside 0-255: " + .path$
+        endif
+    endfor
 endproc
 
 procedure normalizedPitchSave: .path$, .dpi

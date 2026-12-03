@@ -65,9 +65,12 @@ intervals are excluded; all intervals between the first and last labelled
 intervals are included. Repetitions must have the same number of intervals in
 that span, in corresponding order. Label differences are reported as warnings;
 check that the annotations genuinely correspond before interpreting results.
-Unmatched files and Sound/TextGrid pairs with different time domains are reported
-and skipped; at least one usable pair is required. Invalid tiers, differing
-interval counts and recordings without usable pitch stop the run.
+Unmatched files, files containing the wrong object type, and Sound/TextGrid pairs
+with different time domains are reported and skipped; at least one usable pair
+is required. Unreadable or corrupt files, invalid tiers, differing interval counts
+and recordings without usable pitch stop the run with an error.
+For anticipated analysis-validation errors, temporary analysis objects are removed
+and the original object selection is restored.
 
 The script averages the duration of each corresponding interval across
 repetitions. By default, it samples each interval at 20 positions, from 0% to
