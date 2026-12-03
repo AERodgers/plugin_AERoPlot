@@ -11,6 +11,20 @@ form AERoPlot: Normalize pitch contours
     real Octave_cost 0.01
     real Octave_jump_cost 0.35
     real Voiced_unvoiced_cost 0.14
+    comment Smoothing: 999 disables; 19 is mild.
+    positive Smoothing_bandwidth_Hz 999
+    boolean Warn_about_possible_octave_jumps 1
+    optionmenu Colour_scheme 1
+        option Current AERoPlot palette
+        option Adjusted ColorBrewer Set1
+        option Colour-blind-friendly Dark2
+        option Greyscale
+        option ZX Spectrum
+        option Praat native colours
+        option Other palette by name
+    comment For Other palette, enter an installed palette name.
+    sentence Other_palette_name
+    comment Output folder: leave blank to save in the input folder.
     sentence Output_folder
     boolean Save_individual_plots 1
     boolean Save_superimposed_plot 1
@@ -19,23 +33,42 @@ form AERoPlot: Normalize pitch contours
         option 600 dpi
 endform
 
-@readSharedSaveFolder
+explicitOutput = output_folder$ != ""
 if output_folder$ = ""
-    output_folder$ = saveDir$
+    output_folder$ = input_folder$
 endif
 normalizedOriginalSelection# = selected#()
+createFolder: preferencesDirectory$ + "/plugin_AERoPlot"
+@checkDirectoryStructure
+colour_palette$ = "current"
+if colour_scheme = 2
+    colour_palette$ = "Adjusted_CB_Qualitative_Set1"
+elsif colour_scheme = 3
+    colour_palette$ = "Colour_Blind_Friendly_CB_Qualitative_Dark2_3_colours"
+elsif colour_scheme = 4
+    colour_palette$ = "Greyscale_4_shades"
+elsif colour_scheme = 5
+    colour_palette$ = "ZXSpectrum_14_colours"
+elsif colour_scheme = 6
+    colour_palette$ = "Praat_Native_Colours"
+elsif colour_scheme = 7
+    colour_palette$ = other_palette_name$
+endif
+@normalizedPitchPalette: preferencesDirectory$ + "/plugin_AERoPlot/data/palettes/", colour_palette$
 @normalizedPitchBatch: input_folder$, interval_tier$, points_per_interval,
 ... pitch_floor_Hz, pitch_ceiling_Hz, pitch_time_step_seconds, maximum_candidates,
 ... silence_threshold, voicing_threshold, octave_cost, octave_jump_cost, voiced_unvoiced_cost,
-... output_folder$, save_individual_plots, save_superimposed_plot, png_resolution
-saveDir$ = output_folder$
-createFolder: preferencesDirectory$ + "/plugin_AERoPlot"
-createFolder: preferencesDirectory$ + "/plugin_AERoPlot/data"
-@setSharedSaveFolder
+... output_folder$, save_individual_plots, save_superimposed_plot, png_resolution,
+... smoothing_bandwidth_Hz, warn_about_possible_octave_jumps
+if explicitOutput
+    saveDir$ = output_folder$
+    @setSharedSaveFolder
+endif
 if size(normalizedOriginalSelection#) > 0
     selectObject: normalizedOriginalSelection#
 endif
 
 include _ui_common.praat
 include _aeroplotFns.praat
+include _genFnBank.praat
 include _normalized_pitch.praat

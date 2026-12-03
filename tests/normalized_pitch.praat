@@ -9,6 +9,29 @@ createFolder: test_folder$
 input$ = test_folder$ + "/input"
 output$ = test_folder$ + "/output"
 createFolder: input$
+createFolder: output$
+createFolder: output$ + "/normalized_pitch"
+paletteDir$ = test_folder$ + "/palettes/"
+createFolder: paletteDir$
+writeFileLine: paletteDir$ + "current.palette", "['rgb(55,126,184)','rgb(255,127,0)']"
+appendFileLine: paletteDir$ + "current.palette", "Blue,Orange"
+writeFileLine: paletteDir$ + "Colour_Blind_Friendly_CB_Qualitative_Dark2_3_colours.palette",
+... "['rgb(27,158,119)','rgb(217,95,2)','rgb(117,112,179)']"
+appendFileLine: paletteDir$ + "Colour_Blind_Friendly_CB_Qualitative_Dark2_3_colours.palette", "Mint,Orange,Lavender"
+@normalizedPitchPalette: paletteDir$, "current"
+@normalizedPitchEscape: "a_b#c%d^e\f*g"
+assert normalizedPitchEscape.text$ = "a\_ b\# c\% d\^ e\bsf*g"
+@normalizedPitchPalette: paletteDir$, "Colour Blind Friendly CB Qualitative Dark2 3 colours"
+assert normalizedPitchPalette.size = 3
+@normalizedPitchPalette: paletteDir$, "current"
+sound = Create Sound from formula: "octave", 1, 0, 1, 16000,
+... "0.5*sin(2*pi*(if x < 0.5 then 120*x else 240*x-60 fi))"
+pitch = To Pitch (ac): 0, 60, 15, "no", 0.03, 0.45, 0.01, 0, 0.14, 400
+@normalizedPitchWarnJumps: pitch, "octave", 0, 1
+assert normalizedPitchWarnJumps.count > 0
+@normalizedPitchWarnJumps: pitch, "octave", 0, 0.2
+assert normalizedPitchWarnJumps.count = 0
+removeObject: pitch, sound
 for rep to 2
     if rep = 1
         sound = Create Sound from formula: "rep", 1, 0, 1, 16000,
@@ -26,20 +49,27 @@ for rep to 2
         Insert boundary: 1, 0.5
     endif
     Insert boundary: 1, 0.9
-    Set interval text: 1, 2, "one"
-    Set interval text: 1, 3, "two"
+    Set interval text: 1, 2, "one_1"
+    if rep = 1
+        Set interval text: 1, 3, "two"
+    else
+        Set interval text: 1, 3, "two#2"
+    endif
     Save as text file: input$ + "/rep" + string$(rep) + ".TextGrid"
     removeObject: sound, grid
 endfor
 
 @normalizedPitchBatch: input$, "syllable", 20, 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14,
-... output$, 1, 1, 1
+... output$, 1, 1, 1, 999, 1
+assert normalizedPitchBatch.label$[1,2] = "two"
+assert normalizedPitchBatch.label$[2,2] = "two#2"
 run$ = output$ + "/normalized_pitch"
 assert fileReadable(run$ + "/mean_interval_durations.tsv")
 assert fileReadable(run$ + "/rep1_normalized_pitch.tsv")
 assert fileReadable(run$ + "/rep1_normalized_pitch.png")
 assert fileReadable(run$ + "/rep2_normalized_pitch.png")
 assert fileReadable(run$ + "/superimposed_normalized_pitch.png")
+originalTable$ = readFile$(run$ + "/rep1_normalized_pitch.tsv")
 means = Read Table from tab-separated file: run$ + "/mean_interval_durations.tsv"
 value = Get value: 1, "mean_duration_s"
 assert abs(value - 0.35) < 1e-8
@@ -68,22 +98,63 @@ assert abs(value - 12 * log2(1.5)) < 0.5
 removeObject: table
 
 @normalizedPitchBatch: input$, "syllable", 1, 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14,
-... output$, 1, 0, 1
-secondRun$ = output$ + "/normalized_pitch_1"
-assert fileReadable(secondRun$ + "/rep1_normalized_pitch.png")
-table = Read Table from tab-separated file: secondRun$ + "/rep1_normalized_pitch.tsv"
+... output$, 1, 0, 1, 999, 0
+assert not folderExists(output$ + "/normalized_pitch_1")
+assert fileReadable(run$ + "/rep1_normalized_pitch_1.png")
+assert fileReadable(run$ + "/mean_interval_durations_1.tsv")
+assert readFile$(run$ + "/rep1_normalized_pitch.tsv") = originalTable$
+table = Read Table from tab-separated file: run$ + "/rep1_normalized_pitch_1.tsv"
 value = Get value: 2, "connect_from_previous"
 assert value = 0
 value = Get value: 2, "f0_relative_ST"
 assert value != undefined
 removeObject: table
 
+@normalizedPitchBatch: input$, "syllable", 20, 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14,
+... output$, 0, 0, 1, 5, 0
+table = Read Table from tab-separated file: run$ + "/rep2_normalized_pitch_2.tsv"
+raw = Get value: 30, "raw_f0_Hz"
+smoothed = Get value: 30, "f0_Hz"
+assert abs(raw - smoothed) > 0.01
+reference = Get value: 30, "median_f0_ST_re_1Hz"
+value = Get value: 30, "f0_relative_ST"
+assert abs(value - (12 * log2(smoothed) - reference)) < 1e-8
+removeObject: table
+table = Read Table from tab-separated file: run$ + "/rep1_normalized_pitch_2.tsv"
+raw = Get value: 12, "raw_f0_Hz"
+smoothed = Get value: 12, "f0_Hz"
+assert raw = undefined and smoothed = undefined
+removeObject: table
+sound = Read from file: input$ + "/rep1.wav"
+pitch = To Pitch (ac): 0, 60, 15, "no", 0.03, 0.45, 0.01, 0.35, 0.14, 400
+smoothPitch = Smooth: 5
+frames = Get number of frames
+for frame to frames
+    selectObject: pitch
+    raw = Get value in frame: frame, "Hertz"
+    selectObject: smoothPitch
+    smoothed = Get value in frame: frame, "Hertz"
+    assert (raw = undefined) = (smoothed = undefined)
+endfor
+removeObject: smoothPitch, pitch, sound
+
+writeFile: run$ + "/rep1_normalized_pitch_3.png", "existing image"
+@normalizedPitchBatch: input$, "syllable", 20, 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14,
+... output$, 1, 0, 1, 999, 0
+assert readFile$(run$ + "/rep1_normalized_pitch_3.png") = "existing image"
+assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
+assert fileReadable(run$ + "/mean_interval_durations_4.tsv")
+assert fileReadable(run$ + "/rep1_normalized_pitch_4.png")
+
 asserterror no tier matches
 runScript: "normalized_pitch_error.praat", input$, output$, "missing tier"
-assert not folderExists(output$ + "/normalized_pitch_2")
+assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
+asserterror AERoPlot colour palette not found
+runScript: "normalized_pitch_error.praat", input$, output$, "missing palette"
+assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
 asserterror Interval count differs
 runScript: "normalized_pitch_error.praat", input$, output$, "mismatched intervals"
-assert not folderExists(output$ + "/normalized_pitch_2")
+assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
 grid = Create TextGrid: 0, 1, "syllable", ""
 Insert boundary: 1, 0.1
 Insert boundary: 1, 0.5
@@ -94,12 +165,13 @@ Save as text file: input$ + "/rep2.TextGrid"
 removeObject: grid
 asserterror No voiced pitch values
 runScript: "normalized_pitch_error.praat", input$, output$, "unvoiced"
-assert not folderExists(output$ + "/normalized_pitch_2")
+assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
 asserterror Missing matching WAV
 runScript: "normalized_pitch_error.praat", input$, output$, "missing wav"
-assert not folderExists(output$ + "/normalized_pitch_2")
+assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
 writeInfoLine: "Normalized pitch tests passed."
 
 include ../plotScripts/_ui_common.praat
 include ../plotScripts/_aeroplotFns.praat
+include ../plotScripts/_genFnBank.praat
 include ../plotScripts/_normalized_pitch.praat

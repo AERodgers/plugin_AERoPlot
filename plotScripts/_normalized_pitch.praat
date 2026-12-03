@@ -1,7 +1,8 @@
 # Batch pitch analysis. Arrays and tables are retained until all inputs have
 # passed validation, so an invalid repetition cannot produce partial output.
 procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .timeStep, .candidates,
-... .silence, .voicing, .octave, .jump, .voiced, .output$, .individual, .overlay, .dpi
+... .silence, .voicing, .octave, .jump, .voiced, .output$, .individual, .overlay, .dpi,
+... .smoothing, .warnJumps
     .input$ = replace$(.input$, "\", "/", 0)
     .output$ = replace$(.output$, "\", "/", 0)
     if not folderExists(.input$)
@@ -12,7 +13,7 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
     endif
     if .floor <= 0 or .ceiling <= .floor or .timeStep < 0 or .candidates < 2 or
     ... .silence < 0 or .silence > 1 or .voicing < 0 or .voicing > 1 or
-    ... .octave < 0 or .jump < 0 or .voiced < 0
+    ... .octave < 0 or .jump < 0 or .voiced < 0 or .smoothing <= 0
         exitScript: "Invalid autocorrelation pitch settings. Check the floor, ceiling, time step, candidates, thresholds and costs."
     endif
     if .output$ = "" or (left$(.output$, 1) != "/" and mid$(.output$, 2, 2) != ":/")
@@ -84,6 +85,7 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
             .start[.r,.i] = Get start time of interval: .tierNumber, .index
             .end[.r,.i] = Get end time of interval: .tierNumber, .index
             .label$ = Get label of interval: .tierNumber, .index
+            .label$[.r,.i] = .label$
             if .r = 1
                 .labels$[.i] = .label$
             elsif .label$ != .labels$[.i]
@@ -101,6 +103,15 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
         selectObject: .sound
         .pitch[.r] = To Pitch (ac): .timeStep, .floor, .candidates, "no",
         ... .silence, .voicing, .octave, .jump, .voiced, .ceiling
+        if .warnJumps
+            @normalizedPitchWarnJumps: .pitch[.r], .name$[.r], .start[.r,1], .end[.r,.intervals]
+        endif
+        .analysisPitch[.r] = .pitch[.r]
+        if .smoothing != 999
+            selectObject: .pitch[.r]
+            .analysisPitch[.r] = Smooth: .smoothing
+        endif
+        selectObject: .analysisPitch[.r]
         .median[.r] = Get quantile: .start[.r,1], .end[.r,.intervals], 0.5, "semitones re 1 Hz"
         if .median[.r] = undefined
             exitScript: "No voiced pitch values in the selected intervals of " + .name$[.r]
@@ -123,7 +134,7 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
         .frameStep = Get time step
         .voicedSamples = 0
         .table[.r] = Create Table with column names: .name$[.r] + "_normalized_pitch", .rows,
-        ... "interval proportion real_time_s pseudo_time_s f0_Hz f0_relative_ST median_f0_ST_re_1Hz connect_from_previous"
+        ... "interval proportion real_time_s pseudo_time_s raw_f0_Hz f0_Hz f0_relative_ST median_f0_ST_re_1Hz connect_from_previous"
         for .i to .intervals
             for .p from 0 to .points - 1
                 .row = (.i - 1) * .points + .p + 1
@@ -132,7 +143,7 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
                 .pseudo[.r,.row] = .pseudoStart[.i] + .fraction * .mean[.i]
                 .connect[.r,.row] = .row > 1
                 selectObject: .pitch[.r]
-                .f0 = Get value at time: .real, "Hertz", "Linear"
+                .rawF0 = Get value at time: .real, "Hertz", "Linear"
                 if .row > 1
                     .firstFrame = max(1, ceiling((.previousTime - .frameTime) / .frameStep) + 1)
                     .lastFrame = min(.frames, floor((.real - .frameTime) / .frameStep) + 1)
@@ -144,6 +155,11 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
                     endfor
                 endif
                 .previousTime = .real
+                .f0 = undefined
+                if .rawF0 != undefined
+                    selectObject: .analysisPitch[.r]
+                    .f0 = Get value at time: .real, "Hertz", "Linear"
+                endif
                 .st[.r,.row] = undefined
                 if .f0 != undefined and .f0 > 0
                     .st[.r,.row] = 12 * log2(.f0) - .median[.r]
@@ -163,6 +179,7 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
                 Set numeric value: .row, "proportion", .fraction
                 Set numeric value: .row, "real_time_s", .real
                 Set numeric value: .row, "pseudo_time_s", .pseudo[.r,.row]
+                Set numeric value: .row, "raw_f0_Hz", .rawF0
                 Set numeric value: .row, "f0_Hz", .f0
                 Set numeric value: .row, "f0_relative_ST", .st[.r,.row]
                 Set numeric value: .row, "median_f0_ST_re_1Hz", .median[.r]
@@ -174,14 +191,35 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
         endif
     endfor
 
-    # Allocate a fresh run directory so tables and images are never overwritten.
     .run$ = .output$ + "/normalized_pitch"
-    .suffix = 1
-    while folderExists(.run$)
-        .run$ = .output$ + "/normalized_pitch_" + string$(.suffix)
-        .suffix += 1
-    endwhile
     @prepareImageSave: .run$, "probe"
+    .overlayStem$ = "superimposed_normalized_pitch"
+    if .individual and .overlay
+        for .r to .count
+            if lowerCase$(.name$[.r]) = "superimposed"
+                .overlayStem$ = "superimposed_normalized_pitch_overlay"
+            endif
+        endfor
+    endif
+    .suffix = 0
+    .tag$ = ""
+    .taken = 1
+    while .taken
+        .taken = fileReadable(.run$ + "/mean_interval_durations" + .tag$ + ".tsv")
+        for .r to .count
+            .stem$ = .run$ + "/" + .name$[.r] + "_normalized_pitch" + .tag$
+            if fileReadable(.stem$ + ".tsv") or (.individual and fileReadable(.stem$ + ".png"))
+                .taken = 1
+            endif
+        endfor
+        if .overlay and fileReadable(.run$ + "/" + .overlayStem$ + .tag$ + ".png")
+            .taken = 1
+        endif
+        if .taken
+            .suffix += 1
+            .tag$ = "_" + string$(.suffix)
+        endif
+    endwhile
     .meanTable = Create Table with column names: "mean_interval_durations", .intervals,
     ... "interval label mean_duration_s pseudo_start_s"
     for .i to .intervals
@@ -190,57 +228,93 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
         Set numeric value: .i, "mean_duration_s", .mean[.i]
         Set numeric value: .i, "pseudo_start_s", .pseudoStart[.i]
     endfor
-    Save as tab-separated file: .run$ + "/mean_interval_durations.tsv"
+    Save as tab-separated file: .run$ + "/mean_interval_durations" + .tag$ + ".tsv"
     for .r to .count
         selectObject: .table[.r]
-        Save as tab-separated file: .run$ + "/" + .name$[.r] + "_normalized_pitch.tsv"
+        Save as tab-separated file: .run$ + "/" + .name$[.r] + "_normalized_pitch" + .tag$ + ".tsv"
     endfor
-    .margin = max(1, (.high - .low) * 0.1)
+    .margin = max(0.5, (.high - .low) * 0.1)
     .low -= .margin
     .high += .margin
+    @niceTimeInterval: .high - .low
+    .axisStep = niceTimeInterval.major
+    .low = floor(.low / .axisStep) * .axisStep
+    .high = ceiling(.high / .axisStep) * .axisStep
     if .individual
         for .r to .count
             @normalizedPitchDraw: .r, .r, .name$[.r], .duration, .low, .high
-            @prepareImageSave: .run$, .name$[.r] + "_normalized_pitch"
+            @prepareImageSave: .run$, .name$[.r] + "_normalized_pitch" + .tag$
             @normalizedPitchSave: prepareImageSave.path$, .dpi
         endfor
     endif
     if .overlay
         @normalizedPitchDraw: 1, .count, "Normalized pitch contours", .duration, .low, .high
-        @prepareImageSave: .run$, "superimposed_normalized_pitch"
+        @prepareImageSave: .run$, .overlayStem$ + .tag$
         @normalizedPitchSave: prepareImageSave.path$, .dpi
     endif
     appendInfoLine: "Normalized pitch output: ", .run$
     for .r to .count
+        if .analysisPitch[.r] != .pitch[.r]
+            removeObject: .analysisPitch[.r]
+        endif
         removeObject: .table[.r], .pitch[.r]
     endfor
     removeObject: .meanTable
 endproc
 
+procedure normalizedPitchWarnJumps: .pitch, .name$, .start, .end
+    selectObject: .pitch
+    .frames = Get number of frames
+    .previousF0 = undefined
+    .count = 0
+    for .frame to .frames
+        .time = Get time from frame number: .frame
+        .f0 = Get value in frame: .frame, "Hertz"
+        if .time >= .start and .time <= .end and .f0 != undefined and .previousF0 != undefined
+            if abs(12 * log2(.f0 / .previousF0)) >= 9
+                .count += 1
+                appendInfoLine: "Warning: possible octave jump in ", .name$,
+                ... " at ", fixed$(.time, 3), " s (",
+                ... fixed$(.previousF0, 1), " to ", fixed$(.f0, 1), " Hz)."
+            endif
+        endif
+        .previousF0 = .f0
+    endfor
+endproc
+
 procedure normalizedPitchDraw: .first, .last, .title$, .duration, .low, .high
     Erase all
-    .width = 8
-    .height = 5
+    .width = 8.6
+    .height = 6.4
     if .last > .first
-        .width = 10
-        .height = max(5, 1 + (.last - .first + 1) * 0.25)
+        .maxName = 0
+        for .r from .first to .last
+            .maxName = max(.maxName, length(normalizedPitchBatch.name$[.r]))
+        endfor
+        .width = 9.2 + .maxName * 0.12
+        .height = max(.height, 1 + (.last - .first + 1) * 0.3)
     endif
-    Select outer viewport: 0, 7, 0, .height
     Helvetica
-    Font size: 12
+    Font size: 14
+    Select inner viewport: 1.25, 8.25, 0.8, 4.65
+    Line width: 1.5
     Axes: 0, .duration, .low, .high
     Draw inner box
-    Marks bottom: 5, "yes", "yes", "no"
-    Marks left: 5, "yes", "yes", "no"
-    Text bottom: "yes", "Time normalized to mean interval durations (s)"
+    @niceTimeInterval: .high - .low
+    Marks left every: 1, niceTimeInterval.major, "yes", "yes", "no"
+    Font size: 16
     Text left: "yes", "F0 relative to median (semitones)"
-    Text top: "yes", .title$
+    @normalizedPitchEscape: .title$
+    Text top: "yes", normalizedPitchEscape.text$
+    Font size: 14
     Colour: "Silver"
+    Line width: 1
     Dotted line
     for .i from 2 to normalizedPitchBatch.intervals
         Draw line: normalizedPitchBatch.pseudoStart[.i], .low, normalizedPitchBatch.pseudoStart[.i], .high
     endfor
     Solid line
+    Line width: 4
     for .r from .first to .last
         @normalizedPitchStyle: .r
         for .row from 2 to normalizedPitchBatch.rows
@@ -265,43 +339,91 @@ procedure normalizedPitchDraw: .first, .last, .title$, .duration, .low, .high
             endif
         endfor
     endfor
+    Solid line
+    Black
+    .grid = Create TextGrid: 0, .duration, "interval", ""
+    for .i to normalizedPitchBatch.intervals
+        if .i > 1
+            Insert boundary: 1, normalizedPitchBatch.pseudoStart[.i]
+        endif
+        @normalizedPitchEscape: normalizedPitchBatch.label$[.first,.i]
+        Set interval text: 1, .i, normalizedPitchEscape.text$
+    endfor
+    Times
+    Font size: 12
+    Select inner viewport: 1.25, 8.25, 0.8, 5.6125
+    Line width: 1
+    selectObject: .grid
+    Draw: 0, .duration, "no", "yes", "no"
+    removeObject: .grid
+    Helvetica
+    Font size: 14
+    Select inner viewport: 1.25, 8.25, 0.8, 5.6125
+    Axes: 0, .duration, 0, 1
+    @niceTimeInterval: .duration
+    Marks bottom every: 1, niceTimeInterval.major, "yes", "yes", "no"
+    Marks bottom every: 1, niceTimeInterval.minor, "no", "yes", "no"
+    Font size: 16
+    Text bottom: "yes", "Time normalized to mean interval durations (s)"
     if .last > .first
-        Select inner viewport: 7.2, 9.8, 0.5, .height - 0.5
+        Font size: 14
+        Select inner viewport: 8.55, .width - 0.2, 0.8, 0.8 + (.last - .first + 1) * 0.35
         Axes: 0, 1, 0, .last - .first + 1
-        Font size: 10
         for .r from .first to .last
             @normalizedPitchStyle: .r
+            Line width: 4
             .y = .last - .r + 0.5
-            Draw line: 0, .y, 0.15, .y
-            Text: 0.19, "left", .y, "half", normalizedPitchBatch.name$[.r]
+            Draw line: 0, .y, 0.12, .y
+            Black
+            @normalizedPitchEscape: normalizedPitchBatch.name$[.r]
+            Text: 0.16, "left", .y, "half", normalizedPitchEscape.text$
         endfor
     endif
     Solid line
     Black
+    Line width: 1
 endproc
 
 procedure normalizedPitchStyle: .index
-    .colour = (.index - 1) mod 6
-    if .colour = 0
-        Colour: "Blue"
-    elsif .colour = 1
-        Colour: "Red"
-    elsif .colour = 2
-        Colour: "Green"
-    elsif .colour = 3
-        Colour: "Magenta"
-    elsif .colour = 4
-        Colour: "Cyan"
-    else
-        Colour: "Black"
-    endif
-    .style = floor((.index - 1) / 6) mod 3
+    .colour = (.index - 1) mod normalizedPitchPalette.size + 1
+    Colour: normalizedPitchPalette.colour$[.colour]
+    .style = floor((.index - 1) / normalizedPitchPalette.size) mod 3
     if .style = 0
         Solid line
     elsif .style = 1
         Dashed line
     else
         Dotted line
+    endif
+endproc
+
+procedure normalizedPitchEscape: .input$
+    .text$ = replace$(.input$, "\", "\bs", 0)
+    .text$ = replace_regex$(.text$, "[%#\^_]", "\\& ", 0)
+endproc
+
+procedure normalizedPitchPalette: .directory$, .name$
+    .name$ = replace$(.name$, " ", "_", 0)
+    if .name$ = "" or index(.name$, "/") or index(.name$, "\") or index(.name$, "..")
+        exitScript: "Enter an AERoPlot palette name, such as current."
+    endif
+    if right$(.name$, 8) != ".palette"
+        .name$ += ".palette"
+    endif
+    .path$ = .directory$ + .name$
+    if not fileReadable(.path$)
+        exitScript: "AERoPlot colour palette not found: " + .path$
+    endif
+    .strings = Read Strings from raw text file: .path$
+    .lines = Get number of strings
+    if .lines < 2
+        exitScript: "Invalid AERoPlot palette: " + .path$
+    endif
+    .rgb$ = Get string: 1
+    removeObject: .strings
+    @decodeCB_JS_RGB: .rgb$, "normalizedPitchPalette.size", "normalizedPitchPalette.colour$"
+    if decodeCB_JS_RGB.error or .size < 1
+        exitScript: "Invalid AERoPlot palette: " + .path$
     endif
 endproc
 

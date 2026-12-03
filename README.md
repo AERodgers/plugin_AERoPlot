@@ -67,24 +67,47 @@ The script averages the duration of each corresponding interval across
 repetitions. By default, it samples each interval at 20 positions, from 0% to
 95% in steps of 5%. A sample's pseudo-time is the sum of preceding mean
 durations plus its fractional position times its own interval's mean duration.
-Autocorrelation pitch settings can be adjusted in the form. Each repetition is
-centered on the median of its voiced pitch frames over the selected interval
-span, in semitones re 1 Hz. Thus the normalized value is
+Autocorrelation pitch settings can be adjusted in the form. Smoothing uses
+Praat's Pitch: Smooth bandwidth in Hz: 999 disables smoothing (the default),
+and 19 is mild smoothing. When enabled, smoothing is applied before sampling
+and calculating the median, so both tables and plots reflect it. The original
+pitch values remain in `raw_f0_Hz`; `f0_Hz` contains the values used for
+normalization. Original unvoiced samples and gaps remain unvoiced even with
+smoothing. Each repetition is centered on the median of its voiced pitch frames
+over the selected interval span, in semitones re 1 Hz. Thus the normalized value is
 `12 * log2(F0 in Hz) - median(12 * log2(F0 in Hz))`; the reference and the
-original Hz values are retained in the output. This does not correct pitch
-tracking errors. Unvoiced samples remain undefined and lines do not bridge
-unvoiced pitch frames.
+Hz values are retained in the output.
+
+The optional octave-jump warning reports adjacent voiced pitch frames differing
+by at least 9 semitones, before smoothing. It is a prompt to inspect the sound
+and spectrogram, not an automatic correction or a diagnosis: genuine jumps may
+be flagged, while errors without a voiced-to-voiced jump can be missed. For
+suspected pitch halving, try a suitable speaker-specific pitch floor and adjust
+the autocorrelation settings, then check the resulting track. Smoothing alone
+does not correct octave errors.
 
 Choose whether to draw and save individual contours and/or a superimposed plot.
-The final plot remains in Praat's Picture window. Each run creates a new
-`normalized_pitch` folder (or a numbered variant) inside the output folder;
-it contains a mean-duration TSV, a TSV per repetition, and requested PNGs.
+The final plot remains in Praat's Picture window. Outputs are saved in the
+`normalized_pitch` folder inside the output folder; it contains a
+mean-duration TSV, a TSV per repetition, and requested PNGs. Repeat runs reuse
+that folder and add the same numeric suffix to all files from a run whenever
+necessary to avoid overwriting existing files.
+Plots use dynamically spaced axes, thicker contours and a labelled TextGrid
+tier directly beneath the plot, with the time axis below it. The tier is
+aligned with the mean-duration boundaries. Individual plots show their
+own labels; overlays show the first repetition's labels. Text is displayed
+literally rather than interpreted as Praat style codes. Select an AERoPlot
+colour scheme in the form; `Current AERoPlot palette` uses the shared current
+palette, and `Other palette by name` accepts the name of a custom palette
+already installed in AERoPlot. Line styles vary as palette colours repeat.
+
 Contour tables include the interval number, fractional position, original and
-pseudo times, Hz, median-relative semitones, reference median, and a
+pseudo times, raw and analysis Hz, median-relative semitones, reference median, and a
 `connect_from_previous` flag for preserving unvoiced gaps when plotting the
-table elsewhere. The output folder shares AERoPlot's most recently specified
-image save folder; leave it blank to use that folder. Existing output is not
-overwritten.
+table elsewhere. Leave the output folder blank to save in
+`[input folder]/normalized_pitch`. This default does
+not change AERoPlot's shared image folder; explicitly specifying an output
+folder updates that shared folder. Existing output is not overwritten.
 
 ### **Line spectrum**
 
@@ -223,7 +246,10 @@ The Praat scripts in [tests](tests) provide batch tests for shared helpers, imag
 `tests\normalized_pitch.praat` takes an absolute path to a new test folder and
 checks batch normalization, gap handling, plot output and invalid inputs. Praat
 7 may require `--FULL-TRUST` for this test's file operations; use it only for
-scripts you trust.
+scripts you trust. `tests\normalized_pitch_form.praat` additionally tests the
+form and save-folder behaviour. Run it with `--pref-dir` set to an existing
+isolated preferences folder, and pass a new test folder and that preferences
+folder as its two arguments.
 
 On Windows, run `tests\table_tier_references_isolated.ps1` with `-Praat` and a
 new `-TestDirectory` to check tier name and number resolution, ambiguity and

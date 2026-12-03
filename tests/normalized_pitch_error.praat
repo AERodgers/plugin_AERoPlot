@@ -5,7 +5,10 @@ form Normalized pitch error test
 endform
 
 tier$ = "syllable"
-if case$ = "missing tier"
+if case$ = "missing palette"
+    @normalizedPitchPalette: input_folder$ + "/", "missing"
+    exitScript: "Expected the palette to be missing."
+elsif case$ = "missing tier"
     tier$ = "missing"
 elsif case$ = "mismatched intervals"
     grid = Create TextGrid: 0, 1, "syllable", ""
@@ -25,8 +28,9 @@ elsif case$ = "missing wav"
     removeObject: grid
 endif
 @normalizedPitchBatch: input_folder$, tier$, 20, 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14,
-... output_folder$, 0, 0, 1
+... output_folder$, 0, 0, 1, 999, 0
 
 include ../plotScripts/_ui_common.praat
 include ../plotScripts/_aeroplotFns.praat
+include ../plotScripts/_genFnBank.praat
 include ../plotScripts/_normalized_pitch.praat
