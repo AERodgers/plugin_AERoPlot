@@ -1021,6 +1021,7 @@ procedure changeAddColSch: .dir$, .fileVar$
 
     .comment$ = ""
     .done = 0
+    .cancelled = 0
     while !.done
         beginPause: "Add or Change colour scheme"
         optionMenu: "Colour scheme", .colScheme
@@ -1037,7 +1038,10 @@ procedure changeAddColSch: .dir$, .fileVar$
             comment: .comment$
         myChoice = endPause: "Exit", "Continue", 2, 1
         if myChoice = 1
-            if variableExists("aeroFoTColourRequest")
+            if variableExists("aeroNormalizedPitchColourRequest")
+                .cancelled = 1
+                .done = 1
+            elsif variableExists("aeroFoTColourRequest")
                 @windowsFoTCancelColours
                 exit
             elsif variableExists("aeroLadColourRequest")
@@ -1046,57 +1050,62 @@ procedure changeAddColSch: .dir$, .fileVar$
             elsif variableExists("aeroColourRequest")
                 @windowsF1F2CancelColours
                 exit
+            else
+                @selectTableID
+                exit
             endif
-            @selectTableID
-            exit
         endif
 
-        .name$ = replace_regex$(scheme_name$,  "[^A-Za-z0-9]", "_", 0)
-        .colScheme = colour_scheme
-        appendInfoLine: .colScheme, tab$, .numPalettes
-        if .colScheme <= .numPalettes
-            @readInColPal:
-            ... .dir$,
-            ... .palette$[.colScheme] + ".palette",
-            ... replace$(.fileVar$, ".palette", "", 1)
-            .done = 1
-            jS_array$ = readInColPal.jsArray$
-            colour_names$ = readInColPal.jsColourNames$
-        elsif !(jS_array$ = "" or colour_names$ = "" or .name$ = "") and
-            ... !fileReadable("'.dir$''.name$'.palette")
-
-            # validate JS string and names array
-            @decodeCB_JS_RGB:
-            ... jS_array$,
-            ... "changeAddColSch.jsCheckCount",
-            ... "changeAddColSch.jsCheckArray$"
-            @csvLine2Array:
-            ...colour_names$,
-            ... "changeAddColSch.checkNamesCount",
-            ... "changeAddColSch.checkNamesArray$"
-            if decodeCB_JS_RGB.error
-                .comment$ = "ERROR: The JS ARRAY entered is INVALID."
-            elsif .checkNamesCount != .jsCheckCount
-                .comment$ = "ERROR: NUMBER of COLOURS in JS ARRAY and in " +
-                ... "COLOUR NAMES are DIFFERENT."
-            else
-                # save new colour scheme if all is AOK.
-                writeFileLine: .dir$ + .name$ + ".palette", jS_array$
-                appendFileLine: .dir$ + .name$ + ".palette", colour_names$
+        if not .cancelled
+            .name$ = replace_regex$(scheme_name$,  "[^A-Za-z0-9]", "_", 0)
+            .colScheme = colour_scheme
+            appendInfoLine: .colScheme, tab$, .numPalettes
+            if .colScheme <= .numPalettes
+                @readInColPal:
+                ... .dir$,
+                ... .palette$[.colScheme] + ".palette",
+                ... replace$(.fileVar$, ".palette", "", 1)
                 .done = 1
-            endif
+                jS_array$ = readInColPal.jsArray$
+                colour_names$ = readInColPal.jsColourNames$
+            elsif !(jS_array$ = "" or colour_names$ = "" or .name$ = "") and
+                ... !fileReadable("'.dir$''.name$'.palette")
 
-        elsif fileReadable("'.dir$''.name$'.palette")
-            .comment$ = "ERROR: This name is taken. Please CHOOSE ANOTHER " +
-            ... " NAME or a PRESET SCHEME."
-        else
-            .comment$ = "EITHER enter new colour scheme parameters OR " +
-            ... "choose a pre-existing one."
+                # validate JS string and names array
+                @decodeCB_JS_RGB:
+                ... jS_array$,
+                ... "changeAddColSch.jsCheckCount",
+                ... "changeAddColSch.jsCheckArray$"
+                @csvLine2Array:
+                ...colour_names$,
+                ... "changeAddColSch.checkNamesCount",
+                ... "changeAddColSch.checkNamesArray$"
+                if decodeCB_JS_RGB.error
+                    .comment$ = "ERROR: The JS ARRAY entered is INVALID."
+                elsif .checkNamesCount != .jsCheckCount
+                    .comment$ = "ERROR: NUMBER of COLOURS in JS ARRAY and in " +
+                    ... "COLOUR NAMES are DIFFERENT."
+                else
+                    # save new colour scheme if all is AOK.
+                    writeFileLine: .dir$ + .name$ + ".palette", jS_array$
+                    appendFileLine: .dir$ + .name$ + ".palette", colour_names$
+                    .done = 1
+                endif
+
+            elsif fileReadable("'.dir$''.name$'.palette")
+                .comment$ = "ERROR: This name is taken. Please CHOOSE ANOTHER " +
+                ... " NAME or a PRESET SCHEME."
+            else
+                .comment$ = "EITHER enter new colour scheme parameters OR " +
+                ... "choose a pre-existing one."
+            endif
         endif
     endwhile
-    writeInfo: ""
-    writeFileLine: .dir$ + "current.palette", jS_array$
-    appendFileLine: .dir$ + "current.palette", colour_names$
+    if not .cancelled
+        writeInfo: ""
+        writeFileLine: .dir$ + "current.palette", jS_array$
+        appendFileLine: .dir$ + "current.palette", colour_names$
+    endif
 endproc
 
 procedure makeNewColSeq: .colourNames$, .colourVector$, .arraySize,
@@ -1118,6 +1127,7 @@ procedure makeNewColSeq: .colourNames$, .colourVector$, .arraySize,
 
     .check# = zero#(.arraySize)
     .correct = 0
+    .cancelled = 0
     .myComment$ = ""
     while ! .correct
         beginPause: "Reorder Default Colour Sequence"
@@ -1132,7 +1142,9 @@ procedure makeNewColSeq: .colourNames$, .colourVector$, .arraySize,
                 endfor
         .myChoice = endPause: "Exit", "Revert to Original", "Continue", 2, 1
         if .myChoice = 1
-            if variableExists("aeroFoTColourRequest")
+            if variableExists("aeroNormalizedPitchColourRequest")
+                .cancelled = 1
+            elsif variableExists("aeroFoTColourRequest")
                 @windowsFoTCancelColours
                 exit
             elsif variableExists("aeroLadColourRequest")
@@ -1141,9 +1153,10 @@ procedure makeNewColSeq: .colourNames$, .colourVector$, .arraySize,
             elsif variableExists("aeroColourRequest")
                 @windowsF1F2CancelColours
                 exit
+            else
+                @selectTableID
+                exit
             endif
-            @selectTableID
-            exit
         elsif .myChoice = 2
             .myComment$ = "Reverted to original sequence"
             for .i to .arraySize
@@ -1152,33 +1165,36 @@ procedure makeNewColSeq: .colourNames$, .colourVector$, .arraySize,
             endfor
         else
             .myComment$ = "MAKE SURE EACH COLOUR IS CHOSEN ONLY ONCE."
+            .check# = zero#(.arraySize)
             for .i to .arraySize
                 .colourOrder[.i] = colour_'.i'
                 .check#[.colourOrder[.i]] = 1
             endfor
         endif
-        .correct = sum(.check#) = .arraySize
+        .correct = .cancelled or sum(.check#) = .arraySize
     endwhile
 
-    for .i to .arraySize
-        .origColourNames$[.i] = '.colourNames$'[.i]
-        .origColourVector$[.i] = '.colourVector$'[.i]
-    endfor
-    .colourString$ = ""
-    for .i to .arraySize
-        '.colourNames$'[.i] = .origColourNames$[.colourOrder[.i]]
-        '.colourVector$'[.i] = .origColourVector$[.colourOrder[.i]]
-        .colourString$ += '.colourNames$'[.i]
-        if .i < .arraySize
-            .colourString$ += ","
-        endif
-    endfor
-    @encodeCB_JS_RGB:
-    ... .colourVector$,
-    ... .arraySize,
-    ... "makeNewColSeq.vectorString$"
-    writeFileLine: .dir$ + "current.palette", .vectorString$
-    appendFileLine: .dir$ + "current.palette", .colourString$
+    if not .cancelled
+        for .i to .arraySize
+            .origColourNames$[.i] = '.colourNames$'[.i]
+            .origColourVector$[.i] = '.colourVector$'[.i]
+        endfor
+        .colourString$ = ""
+        for .i to .arraySize
+            '.colourNames$'[.i] = .origColourNames$[.colourOrder[.i]]
+            '.colourVector$'[.i] = .origColourVector$[.colourOrder[.i]]
+            .colourString$ += '.colourNames$'[.i]
+            if .i < .arraySize
+                .colourString$ += ","
+            endif
+        endfor
+        @encodeCB_JS_RGB:
+        ... .colourVector$,
+        ... .arraySize,
+        ... "makeNewColSeq.vectorString$"
+        writeFileLine: .dir$ + "current.palette", .vectorString$
+        appendFileLine: .dir$ + "current.palette", .colourString$
+    endif
 endproc
 
 procedure readInColPal: .dir$, .file$, .root$
@@ -1192,6 +1208,9 @@ procedure readInColPal: .dir$, .file$, .root$
     Remove
     @decodeCB_JS_RGB: .jsArray$, "'.root$'Size", "'.root$'Vector$"
     if decodeCB_JS_RGB.error
+        if variableExists("aeroNormalizedPitchColourRequest")
+            exitScript: "Invalid AERoPlot palette: " + .dir$ + .file$
+        endif
         deleteFile: .dir$ + .file$
         .file$ = replace$(replace$(.file$, "_", " ", 0), ".palette", "", 1)
         exitScript: "JS string contains an error." + newline$ +
@@ -1201,6 +1220,9 @@ procedure readInColPal: .dir$, .file$, .root$
     endif
     @csvLine2Array: .jsColourNames$, "numColourNames", "'.root$'Name$"
     if '.root$'Size != numColourNames
+        if variableExists("aeroNormalizedPitchColourRequest")
+            exitScript: "Colour names do not match colour values in AERoPlot palette: " + .dir$ + .file$
+        endif
         deleteFile: .dir$ + .file$
         .file$ = replace$(replace$(.file$, "_", " ", 0), ".palette", "", 1)
         exitScript:

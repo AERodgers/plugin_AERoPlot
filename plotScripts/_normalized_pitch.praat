@@ -1,5 +1,5 @@
-# Batch pitch analysis. Arrays and tables are retained until all inputs have
-# passed validation, so an invalid repetition cannot produce partial output.
+# Batch pitch analysis. Outputs are written only after the usable pairs have
+# passed analysis validation.
 procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .timeStep, .candidates,
 ... .silence, .voicing, .octave, .jump, .voiced, .output$, .individual, .overlay, .dpi,
 ... .smoothing, .warnJumps
@@ -20,17 +20,31 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
         exitScript: "Enter an absolute output folder."
     endif
     .grids = Create Strings as file list: "TextGrid files", .input$ + "/*.TextGrid"
-    .count = Get number of strings
-    if .count < 2
-        exitScript: "The input folder must contain at least two TextGrid and WAV pairs."
-    endif
-    for .r to .count
+    .gridCount = Get number of strings
+    .count = 0
+    for .g to .gridCount
         selectObject: .grids
-        .gridName$[.r] = Get string: .r
-        .name$[.r] = left$(.gridName$[.r], length(.gridName$[.r]) - 9)
-        .wav$[.r] = .input$ + "/" + .name$[.r] + ".wav"
-        if not fileReadable(.wav$[.r])
-            exitScript: "Missing matching WAV file for " + .gridName$[.r]
+        .candidateGrid$ = Get string: .g
+        .candidateName$ = left$(.candidateGrid$, length(.candidateGrid$) - 9)
+        .candidateWav$ = .input$ + "/" + .candidateName$ + ".wav"
+        if not fileReadable(.candidateWav$)
+            appendInfoLine: "Warning: skipping ", .candidateGrid$, ": no matching WAV file."
+        else
+            .sound = Read from file: .candidateWav$
+            .soundStart = Get starting time
+            .soundEnd = Get end time
+            .grid = Read from file: .input$ + "/" + .candidateGrid$
+            .gridStart = Get starting time
+            .gridEnd = Get end time
+            removeObject: .sound, .grid
+            if abs(.soundStart - .gridStart) > 0.000001 or abs(.soundEnd - .gridEnd) > 0.000001
+                appendInfoLine: "Warning: skipping ", .candidateName$, ": Sound and TextGrid time domains differ."
+            else
+                .count += 1
+                .gridName$[.count] = .candidateGrid$
+                .name$[.count] = .candidateName$
+                .wav$[.count] = .candidateWav$
+            endif
         endif
     endfor
     .wavs = Create Strings as file list: "WAV files", .input$ + "/*.wav"
@@ -40,21 +54,19 @@ procedure normalizedPitchBatch: .input$, .tier$, .points, .floor, .ceiling, .tim
         .wavName$ = Get string: .w
         .base$ = left$(.wavName$, length(.wavName$) - 4)
         if not fileReadable(.input$ + "/" + .base$ + ".TextGrid")
-            exitScript: "Missing matching TextGrid for " + .wavName$
+            appendInfoLine: "Warning: skipping ", .wavName$, ": no matching TextGrid."
         endif
     endfor
     removeObject: .wavs, .grids
+    if .count = 0
+        exitScript: "The input folder must contain at least one usable TextGrid and WAV pair."
+    elsif .count = 1
+        appendInfoLine: "Only one usable pair: interval durations will remain unchanged."
+    endif
 
     for .r to .count
         .sound = Read from file: .wav$[.r]
-        .soundStart = Get starting time
-        .soundEnd = Get end time
         .grid = Read from file: .input$ + "/" + .gridName$[.r]
-        .gridStart = Get starting time
-        .gridEnd = Get end time
-        if abs(.soundStart - .gridStart) > 0.000001 or abs(.soundEnd - .gridEnd) > 0.000001
-            exitScript: "Sound and TextGrid time domains differ for " + .name$[.r]
-        endif
         @resolveTierNumber: .grid, .tier$, "Interval tier in " + .gridName$[.r], "interval"
         .tierNumber = resolveTierNumber.tier
         selectObject: .grid
@@ -364,7 +376,11 @@ procedure normalizedPitchDraw: .first, .last, .title$, .duration, .low, .high
     Marks bottom every: 1, niceTimeInterval.major, "yes", "yes", "no"
     Marks bottom every: 1, niceTimeInterval.minor, "no", "yes", "no"
     Font size: 16
-    Text bottom: "yes", "Time normalized to mean interval durations (s)"
+    if normalizedPitchBatch.count = 1
+        Text bottom: "yes", "Time from first interval (s)"
+    else
+        Text bottom: "yes", "Time normalized to mean interval durations (s)"
+    endif
     if .last > .first
         Font size: 14
         Select inner viewport: 8.55, .width - 0.2, 0.8, 0.8 + (.last - .first + 1) * 0.35
@@ -400,6 +416,23 @@ endproc
 procedure normalizedPitchEscape: .input$
     .text$ = replace$(.input$, "\", "\bs", 0)
     .text$ = replace_regex$(.text$, "[%#\^_]", "\\& ", 0)
+endproc
+
+procedure normalizedPitchPaletteName: .scheme, .other$
+    .name$ = "current"
+    if .scheme = 2
+        .name$ = "Adjusted_CB_Qualitative_Set1"
+    elsif .scheme = 3
+        .name$ = "Colour_Blind_Friendly_CB_Qualitative_Dark2_3_colours"
+    elsif .scheme = 4
+        .name$ = "Greyscale_4_shades"
+    elsif .scheme = 5
+        .name$ = "ZXSpectrum_14_colours"
+    elsif .scheme = 6
+        .name$ = "Praat_Native_Colours"
+    elsif .scheme = 7
+        .name$ = .other$
+    endif
 endproc
 
 procedure normalizedPitchPalette: .directory$, .name$

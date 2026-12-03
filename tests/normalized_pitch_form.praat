@@ -101,6 +101,35 @@ asserterror Input folder does not exist
 runScript: "normalized_pitch_error.praat", input$, explicit$, "settings failure"
 assert readFile$(varsDir$ + "normalized_pitch_ui.var") = settingsBefore$
 
+paletteDir$ = actualPreferences$ + "/plugin_AERoPlot/data/palettes/"
+customPalette$ = paletteDir$ + "custom_test.palette"
+writeFileLine: customPalette$, "['rgb(255,0,0)','rgb(255,255,255)','rgb(0,0,0)']"
+appendFileLine: customPalette$, "Red,White,Black"
+customBefore$ = readFile$(customPalette$)
+@normalizedPitchManageColours: 2, 7, "custom_test"
+@normalizedPitchPalette: paletteDir$, "current"
+assert normalizedPitchPalette.colour$[1] = "{0,0,0}"
+assert normalizedPitchPalette.colour$[2] = "{1.000,0,0}"
+assert normalizedPitchPalette.colour$[3] = "{1.000,1.000,1.000}"
+assert colour_scheme = 1 and readFile$(customPalette$) = customBefore$
+@normalizedPitchManageColours: 3, 7, "custom_test"
+@normalizedPitchPalette: paletteDir$, "current"
+assert normalizedPitchPalette.colour$[1] = "{1.000,1.000,1.000}"
+assert normalizedPitchPalette.colour$[2] = "{0,0,0}"
+assert normalizedPitchPalette.colour$[3] = "{1.000,0,0}"
+assert readFile$(customPalette$) = customBefore$
+@normalizedPitchManageColours: 5, 1, ""
+assert readFile$(paletteDir$ + "current.palette") = readFile$(paletteDir$ + "Adjusted_CB_Qualitative_Set1.palette")
+invalidPalette$ = paletteDir$ + "invalid_names.palette"
+writeFileLine: invalidPalette$, "['rgb(255,0,0)','rgb(0,0,0)']"
+appendFileLine: invalidPalette$, "Red"
+invalidBefore$ = readFile$(invalidPalette$)
+currentBefore$ = readFile$(paletteDir$ + "current.palette")
+asserterror Colour names do not match colour values
+runScript: "normalized_pitch_error.praat", input$, explicit$, "invalid colour names"
+assert readFile$(invalidPalette$) = invalidBefore$
+assert readFile$(paletteDir$ + "current.palette") = currentBefore$
+
 runScript: "../plotScripts/normalizePitchContours.praat", input$, "syllable", 20,
 ... 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14, 19, 1,
 ... "Colour-blind-friendly Dark2", "", explicit$, 0, 0, "300 dpi"
@@ -125,5 +154,8 @@ assert fileReadable(input$ + "/normalized_pitch/rep_1_normalized_pitch_1.tsv")
 assert not folderExists(input$ + "/normalized_pitch_1")
 writeInfoLine: "Normalized pitch form tests passed."
 
+include ../plotScripts/_ui_common.praat
+include ../plotScripts/_aeroplotFns.praat
 include ../plotScripts/_genFnBank.praat
+include ../plotScripts/_normalized_pitch.praat
 include ../plotScripts/_normalized_pitch_settings.praat

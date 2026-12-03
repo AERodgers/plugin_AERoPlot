@@ -47,6 +47,55 @@ procedure normalizedPitchSettingsLoad: .dir$
     @readVars: .dir$, "normalized_pitch_ui.var"
 endproc
 
+procedure normalizedPitchManageColours: .action, .scheme, .other$
+    createFolder: preferencesDirectory$ + "/plugin_AERoPlot"
+    @checkDirectoryStructure
+    .dir$ = preferencesDirectory$ + "/plugin_AERoPlot/data/palettes/"
+    .current$ = .dir$ + "current.palette"
+    aeroNormalizedPitchColourRequest = 1
+    .changed = 1
+    if .action = 1
+        colrPalFile$ = "current.palette"
+        @normalizedPitchPalette: .dir$, "current"
+        @readInColPal: .dir$, colrPalFile$, "curPalette"
+        @changeAddColSch: .dir$, "colrPalFile$"
+        .changed = not changeAddColSch.cancelled
+    elsif .action = 5
+        .default$ = .dir$ + "Adjusted_CB_Qualitative_Set1.palette"
+        @normalizedPitchPalette: .dir$, "Adjusted_CB_Qualitative_Set1"
+        @readInColPal: .dir$, "Adjusted_CB_Qualitative_Set1.palette", "curPalette"
+        writeFile: .current$, readFile$(.default$)
+    else
+        @normalizedPitchPaletteName: .scheme, .other$
+        @normalizedPitchPalette: .dir$, normalizedPitchPaletteName.name$
+        .source$ = normalizedPitchPalette.path$
+        @readInColPal: .dir$, replace$(.source$, .dir$, "", 1), "curPalette"
+        .previous$ = readFile$(.current$)
+        if .source$ != .current$
+            writeFile: .current$, readFile$(.source$)
+        endif
+        if .action = 2
+            colrAdj# = {0.299,0.587,0.114}
+            @sortByBrightness: .dir$, curPaletteSize, "curPaletteVector$", "curPaletteName$"
+        elsif .action = 3
+            @seqColrByDist: .dir$, "curPalette"
+        elsif .action = 4
+            @makeNewColSeq: "curPaletteName$", "curPaletteVector$", curPaletteSize, .dir$, "current.palette"
+            if makeNewColSeq.cancelled
+                .changed = 0
+                if .source$ != .current$
+                    writeFile: .current$, .previous$
+                endif
+            endif
+        endif
+    endif
+    if .changed
+        colour_scheme = 1
+    else
+        colour_scheme = .scheme
+    endif
+endproc
+
 procedure normalizedPitchSettingsRun: .script$, .dir$
     .colour$[1] = "Current AERoPlot palette"
     .colour$[2] = "Adjusted ColorBrewer Set1"

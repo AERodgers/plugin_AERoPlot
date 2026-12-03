@@ -40,21 +40,8 @@ endif
 normalizedOriginalSelection# = selected#()
 createFolder: preferencesDirectory$ + "/plugin_AERoPlot"
 @checkDirectoryStructure
-colour_palette$ = "current"
-if colour_scheme = 2
-    colour_palette$ = "Adjusted_CB_Qualitative_Set1"
-elsif colour_scheme = 3
-    colour_palette$ = "Colour_Blind_Friendly_CB_Qualitative_Dark2_3_colours"
-elsif colour_scheme = 4
-    colour_palette$ = "Greyscale_4_shades"
-elsif colour_scheme = 5
-    colour_palette$ = "ZXSpectrum_14_colours"
-elsif colour_scheme = 6
-    colour_palette$ = "Praat_Native_Colours"
-elsif colour_scheme = 7
-    colour_palette$ = other_palette_name$
-endif
-@normalizedPitchPalette: preferencesDirectory$ + "/plugin_AERoPlot/data/palettes/", colour_palette$
+@normalizedPitchPaletteName: colour_scheme, other_palette_name$
+@normalizedPitchPalette: preferencesDirectory$ + "/plugin_AERoPlot/data/palettes/", normalizedPitchPaletteName.name$
 @normalizedPitchBatch: input_folder$, interval_tier$, points_per_interval,
 ... pitch_floor_Hz, pitch_ceiling_Hz, pitch_time_step_seconds, maximum_candidates,
 ... silence_threshold, voicing_threshold, octave_cost, octave_jump_cost, voiced_unvoiced_cost,

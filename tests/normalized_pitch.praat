@@ -146,6 +146,79 @@ assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
 assert fileReadable(run$ + "/mean_interval_durations_4.tsv")
 assert fileReadable(run$ + "/rep1_normalized_pitch_4.png")
 
+skipInput$ = test_folder$ + "/skip input"
+skipOutput$ = test_folder$ + "/skip output"
+createFolder: skipInput$
+for rep to 2
+    sound = Read from file: input$ + "/rep" + string$(rep) + ".wav"
+    Save as WAV file: skipInput$ + "/rep" + string$(rep) + ".wav"
+    removeObject: sound
+    grid = Read from file: input$ + "/rep" + string$(rep) + ".TextGrid"
+    Save as text file: skipInput$ + "/rep" + string$(rep) + ".TextGrid"
+    removeObject: grid
+endfor
+grid = Create TextGrid: 0, 1, "syllable", ""
+Set interval text: 1, 1, "orphan"
+Save as text file: skipInput$ + "/aa_orphan.TextGrid"
+Save as text file: skipInput$ + "/ab_mismatch.TextGrid"
+removeObject: grid
+sound = Create Sound from formula: "short", 1, 0, 0.5, 16000, "0.5*sin(2*pi*120*x)"
+Save as WAV file: skipInput$ + "/ab_mismatch.wav"
+Save as WAV file: skipInput$ + "/zz_orphan.wav"
+removeObject: sound
+@normalizedPitchBatch: skipInput$, "syllable", 20, 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14,
+... skipOutput$, 0, 0, 1, 999, 0
+assert normalizedPitchBatch.count = 2
+assert normalizedPitchBatch.name$[1] = "rep1" and normalizedPitchBatch.name$[2] = "rep2"
+skipRun$ = skipOutput$ + "/normalized_pitch"
+assert fileReadable(skipRun$ + "/rep1_normalized_pitch.tsv")
+assert fileReadable(skipRun$ + "/rep2_normalized_pitch.tsv")
+assert not fileReadable(skipRun$ + "/ab_mismatch_normalized_pitch.tsv")
+means = Read Table from tab-separated file: skipRun$ + "/mean_interval_durations.tsv"
+value = Get value: 1, "mean_duration_s"
+assert abs(value - 0.35) < 1e-8
+removeObject: means
+
+singleInput$ = test_folder$ + "/single input"
+singleOutput$ = test_folder$ + "/single output"
+createFolder: singleInput$
+sound = Read from file: input$ + "/rep1.wav"
+Save as WAV file: singleInput$ + "/rep1.wav"
+removeObject: sound
+grid = Read from file: input$ + "/rep1.TextGrid"
+Save as text file: singleInput$ + "/rep1.TextGrid"
+Save as text file: singleInput$ + "/orphan.TextGrid"
+removeObject: grid
+@normalizedPitchBatch: singleInput$, "syllable", 20, 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14,
+... singleOutput$, 1, 1, 1, 999, 0
+singleRun$ = singleOutput$ + "/normalized_pitch"
+assert normalizedPitchBatch.count = 1
+assert fileReadable(singleRun$ + "/rep1_normalized_pitch.png")
+assert fileReadable(singleRun$ + "/superimposed_normalized_pitch.png")
+means = Read Table from tab-separated file: singleRun$ + "/mean_interval_durations.tsv"
+value = Get value: 1, "mean_duration_s"
+assert abs(value - 0.3) < 1e-8
+value = Get value: 2, "mean_duration_s"
+assert abs(value - 0.5) < 1e-8
+removeObject: means
+table = Read Table from tab-separated file: singleRun$ + "/rep1_normalized_pitch.tsv"
+for row to 40
+    realTime = Get value: row, "real_time_s"
+    pseudoTime = Get value: row, "pseudo_time_s"
+    assert abs(pseudoTime - (realTime - 0.1)) < 1e-8
+endfor
+removeObject: table
+
+emptyInput$ = test_folder$ + "/no pairs input"
+emptyOutput$ = test_folder$ + "/no pairs output"
+createFolder: emptyInput$
+grid = Read from file: singleInput$ + "/orphan.TextGrid"
+Save as text file: emptyInput$ + "/orphan.TextGrid"
+removeObject: grid
+asserterror at least one usable TextGrid and WAV pair
+runScript: "normalized_pitch_error.praat", emptyInput$, emptyOutput$, "no pairs"
+assert not folderExists(emptyOutput$ + "/normalized_pitch")
+
 asserterror no tier matches
 runScript: "normalized_pitch_error.praat", input$, output$, "missing tier"
 assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
@@ -165,9 +238,6 @@ Save as text file: input$ + "/rep2.TextGrid"
 removeObject: grid
 asserterror No voiced pitch values
 runScript: "normalized_pitch_error.praat", input$, output$, "unvoiced"
-assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
-asserterror Missing matching WAV
-runScript: "normalized_pitch_error.praat", input$, output$, "missing wav"
 assert not fileReadable(run$ + "/mean_interval_durations_3.tsv")
 writeInfoLine: "Normalized pitch tests passed."
 

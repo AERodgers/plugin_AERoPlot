@@ -14,6 +14,9 @@ if case$ = "settings failure"
 elsif case$ = "missing palette"
     @normalizedPitchPalette: input_folder$ + "/", "missing"
     exitScript: "Expected the palette to be missing."
+elsif case$ = "invalid colour names"
+    @normalizedPitchManageColours: 2, 7, "invalid_names"
+    exitScript: "Expected invalid colour names to be rejected."
 elsif case$ = "missing tier"
     tier$ = "missing"
 elsif case$ = "mismatched intervals"
@@ -27,11 +30,6 @@ elsif case$ = "unvoiced"
     sound = Create Sound from formula: "silent", 1, 0, 1, 16000, "0"
     Save as WAV file: input_folder$ + "/rep2.wav"
     removeObject: sound
-elsif case$ = "missing wav"
-    grid = Create TextGrid: 0, 1, "syllable", ""
-    Set interval text: 1, 1, "orphan"
-    Save as text file: input_folder$ + "/orphan.TextGrid"
-    removeObject: grid
 endif
 @normalizedPitchBatch: input_folder$, tier$, 20, 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14,
 ... output_folder$, 0, 0, 1, 999, 0

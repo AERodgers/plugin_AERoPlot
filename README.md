@@ -55,21 +55,26 @@ It can also draw the **intensity contour** alone or just the **spectrogram (and 
 Choose **Praat > AERoPlot > Normalize pitch contours**. This batch workflow
 uses the native Praat settings dialog on all platforms. It remembers the last
 successful run's settings, including the input folder and an explicitly entered
-output folder. Leave the output folder blank to keep using each input folder as
-the default. Enter a folder containing at least
-two `.wav` and `.TextGrid` pairs with matching basenames, representing
+output folder. **Apply** runs the analysis and reopens the dialog; **OK** runs
+it and closes the dialog. Leave the output folder blank to keep using each input
+folder as the default. Enter a folder containing at least one `.wav` and
+`.TextGrid` pairs with matching basenames, representing
 repetitions of the same utterance. Enter the interval tier's name or number.
 The Sound and TextGrid time domains must match. Leading and trailing blank
 intervals are excluded; all intervals between the first and last labelled
 intervals are included. Repetitions must have the same number of intervals in
 that span, in corresponding order. Label differences are reported as warnings;
 check that the annotations genuinely correspond before interpreting results.
-Unmatched files, invalid tiers and recordings without usable pitch stop the run.
+Unmatched files and Sound/TextGrid pairs with different time domains are reported
+and skipped; at least one usable pair is required. Invalid tiers, differing
+interval counts and recordings without usable pitch stop the run.
 
 The script averages the duration of each corresponding interval across
 repetitions. By default, it samples each interval at 20 positions, from 0% to
 95% in steps of 5%. A sample's pseudo-time is the sum of preceding mean
 durations plus its fractional position times its own interval's mean duration.
+For a single usable pair, interval durations remain unchanged and plot time
+starts at the first included interval; pitch is still centered on its median.
 Autocorrelation pitch settings can be adjusted in the form. Smoothing uses
 Praat's Pitch: Smooth bandwidth in Hz: 999 disables smoothing (the default),
 and 19 is mild smoothing. When enabled, smoothing is applied before sampling
@@ -102,7 +107,11 @@ own labels; overlays show the first repetition's labels. Text is displayed
 literally rather than interpreted as Praat style codes. Select an AERoPlot
 colour scheme in the form; `Current AERoPlot palette` uses the shared current
 palette, and `Other palette by name` accepts the name of a custom palette
-already installed in AERoPlot. Line styles vary as palette colours repeat.
+already installed in AERoPlot. **Colour settings** can add or select a scheme,
+reorder the selected scheme by brightness, perceptual difference or manually,
+or restore the original default. These actions update the shared current
+AERoPlot palette and select it for the next plot. Line styles vary as palette
+colours repeat.
 
 Contour tables include the interval number, fractional position, original and
 pseudo times, raw and analysis Hz, median-relative semitones, reference median, and a
