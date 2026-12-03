@@ -5,7 +5,13 @@ form Normalized pitch error test
 endform
 
 tier$ = "syllable"
-if case$ = "missing palette"
+if case$ = "settings failure"
+    varsDir$ = preferencesDirectory$ + "/plugin_AERoPlot/data/vars/"
+    @normalizedPitchSettingsLoad: varsDir$
+    input_folder$ = input_folder$ + "/missing"
+    @normalizedPitchSettingsRun: "../plotScripts/normalizePitchContours.praat", varsDir$
+    exitScript: "Expected the input folder to be missing."
+elsif case$ = "missing palette"
     @normalizedPitchPalette: input_folder$ + "/", "missing"
     exitScript: "Expected the palette to be missing."
 elsif case$ = "missing tier"
@@ -33,4 +39,5 @@ endif
 include ../plotScripts/_ui_common.praat
 include ../plotScripts/_aeroplotFns.praat
 include ../plotScripts/_genFnBank.praat
+include ../plotScripts/_normalized_pitch_settings.praat
 include ../plotScripts/_normalized_pitch.praat

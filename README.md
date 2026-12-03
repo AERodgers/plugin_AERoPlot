@@ -53,7 +53,10 @@ It can also draw the **intensity contour** alone or just the **spectrogram (and 
 ### **Normalize pitch contours**
 
 Choose **Praat > AERoPlot > Normalize pitch contours**. This batch workflow
-uses the native Praat form on all platforms. Enter a folder containing at least
+uses the native Praat settings dialog on all platforms. It remembers the last
+successful run's settings, including the input folder and an explicitly entered
+output folder. Leave the output folder blank to keep using each input folder as
+the default. Enter a folder containing at least
 two `.wav` and `.TextGrid` pairs with matching basenames, representing
 repetitions of the same utterance. Enter the interval tier's name or number.
 The Sound and TextGrid time domains must match. Leading and trailing blank

@@ -16,6 +16,49 @@ createFolder: test_folder$
 input$ = test_folder$ + "/input"
 explicit$ = test_folder$ + "/explicit output"
 createFolder: input$
+createFolder: actualPreferences$ + "/plugin_AERoPlot"
+createFolder: actualPreferences$ + "/plugin_AERoPlot/data"
+varsDir$ = actualPreferences$ + "/plugin_AERoPlot/data/vars/"
+createFolder: varsDir$
+@normalizedPitchSettingsLoad: varsDir$
+assert input_folder$ = "" and interval_tier$ = "syllable"
+assert points_per_interval = 20 and smoothing_bandwidth_Hz = 999
+assert output_folder$ = "" and colour_scheme = 1 and png_resolution = 1
+input_folder$ = input$
+interval_tier$ = "words with spaces"
+points_per_interval = 12
+pitch_floor_Hz = 95
+pitch_ceiling_Hz = 300
+pitch_time_step_seconds = 0.01
+maximum_candidates = 17
+silence_threshold = 0.02
+voicing_threshold = 0.5
+octave_cost = 0.02
+octave_jump_cost = 0.4
+voiced_unvoiced_cost = 0.2
+smoothing_bandwidth_Hz = 19
+warn_about_possible_octave_jumps = 0
+colour_scheme = 7
+other_palette_name$ = "custom palette"
+output_folder$ = explicit$
+save_individual_plots = 0
+save_superimposed_plot = 1
+png_resolution = 2
+@writeVars: varsDir$, "normalized_pitch_ui.var"
+@normalizedPitchSettingsLoad: varsDir$
+assert input_folder$ = input$ and interval_tier$ = "words with spaces"
+assert points_per_interval = 12 and pitch_floor_Hz = 95 and pitch_ceiling_Hz = 300
+assert pitch_time_step_seconds = 0.01 and maximum_candidates = 17
+assert silence_threshold = 0.02 and voicing_threshold = 0.5
+assert octave_cost = 0.02 and octave_jump_cost = 0.4 and voiced_unvoiced_cost = 0.2
+assert smoothing_bandwidth_Hz = 19 and warn_about_possible_octave_jumps = 0
+assert colour_scheme = 7 and other_palette_name$ = "custom palette"
+assert output_folder$ = explicit$ and save_individual_plots = 0
+assert save_superimposed_plot = 1 and png_resolution = 2
+output_folder$ = ""
+@writeVars: varsDir$, "normalized_pitch_ui.var"
+@normalizedPitchSettingsLoad: varsDir$
+assert output_folder$ = "" and input_folder$ = input$
 for rep to 5
     name$ = "rep_" + string$(rep)
     if rep = 5
@@ -41,6 +84,23 @@ for rep to 5
     removeObject: sound, grid
 endfor
 
+interval_tier$ = "syllable"
+colour_scheme = 3
+other_palette_name$ = ""
+output_folder$ = test_folder$ + "/remembered output"
+save_individual_plots = 0
+save_superimposed_plot = 0
+@normalizedPitchSettingsRun: "../plotScripts/normalizePitchContours.praat", varsDir$
+assert fileReadable(output_folder$ + "/normalized_pitch/rep_1_normalized_pitch.tsv")
+@normalizedPitchSettingsLoad: varsDir$
+assert input_folder$ = input$ and interval_tier$ = "syllable" and colour_scheme = 3
+assert output_folder$ = test_folder$ + "/remembered output"
+assert save_individual_plots = 0 and save_superimposed_plot = 0
+settingsBefore$ = readFile$(varsDir$ + "normalized_pitch_ui.var")
+asserterror Input folder does not exist
+runScript: "normalized_pitch_error.praat", input$, explicit$, "settings failure"
+assert readFile$(varsDir$ + "normalized_pitch_ui.var") = settingsBefore$
+
 runScript: "../plotScripts/normalizePitchContours.praat", input$, "syllable", 20,
 ... 60, 400, 0, 15, 0.03, 0.45, 0.01, 0.35, 0.14, 19, 1,
 ... "Colour-blind-friendly Dark2", "", explicit$, 0, 0, "300 dpi"
@@ -64,3 +124,6 @@ assert fileReadable(input$ + "/normalized_pitch/superimposed_normalized_pitch_ov
 assert fileReadable(input$ + "/normalized_pitch/rep_1_normalized_pitch_1.tsv")
 assert not folderExists(input$ + "/normalized_pitch_1")
 writeInfoLine: "Normalized pitch form tests passed."
+
+include ../plotScripts/_genFnBank.praat
+include ../plotScripts/_normalized_pitch_settings.praat
