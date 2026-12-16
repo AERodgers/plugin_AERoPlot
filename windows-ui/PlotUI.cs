@@ -6,6 +6,245 @@ using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 
+internal static class NormalizedPitchUI
+{
+    public static int Run(string[] args)
+    {
+        if (args.Length != 3 || !System.IO.Directory.Exists(args[1]))
+            throw new ArgumentException("The normalized pitch interface received invalid input.");
+        string[] initial = args[2].Split('\t');
+        if (initial.Length != 20)
+            throw new ArgumentException("The normalized pitch interface received incomplete settings.");
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        using (var window = new NormalizedPitchWindow(initial))
+        {
+            if (window.ShowDialog() != DialogResult.OK)
+                Console.Write("CANCEL\n");
+            else
+            {
+                string token = Guid.NewGuid().ToString("N");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(args[1], "response-" + token + ".txt"),
+                    window.Result, new UTF8Encoding(true));
+                Console.Write(token + "\n");
+            }
+        }
+        return 0;
+    }
+}
+
+internal sealed class NormalizedPitchWindow : Form
+{
+    private static readonly string[] Keys = {
+        "input_folder$", "interval_tier$", "points_per_interval", "pitch_floor_Hz", "pitch_ceiling_Hz",
+        "pitch_time_step_seconds", "maximum_candidates", "silence_threshold", "voicing_threshold",
+        "octave_cost", "octave_jump_cost", "voiced_unvoiced_cost", "smoothing_bandwidth_Hz",
+        "warn_about_possible_octave_jumps", "colour_scheme", "other_palette_name$", "output_folder$",
+        "save_individual_plots", "save_superimposed_plot", "png_resolution"
+    };
+    private readonly Control[] fields = new Control[20];
+    private readonly Button apply = new Button { Text = "Apply", AutoSize = true };
+    private readonly Button ok = new Button { Text = "OK", AutoSize = true };
+    private readonly Button colours = new Button { Text = "Colour settings...", AutoSize = true };
+    public string Result { get; private set; }
+
+    public NormalizedPitchWindow(string[] initial)
+    {
+        Text = "AERoPlot: Normalize pitch contours";
+        Font = SystemFonts.MessageBoxFont;
+        AutoScaleMode = AutoScaleMode.Font;
+        StartPosition = FormStartPosition.CenterScreen;
+        MinimumSize = new Size(600, 500);
+        ClientSize = new Size(680, 590);
+        var tabs = new TabControl { Dock = DockStyle.Fill };
+        var data = NewPage(tabs, "Data");
+        var pitch = NewPage(tabs, "Pitch");
+        var output = NewPage(tabs, "Output");
+        AddText(data, 0, "Input folder", initial[0], true);
+        AddText(data, 1, "Interval tier (name or number)", initial[1], false);
+        AddText(data, 2, "Points per interval", initial[2], false);
+        AddText(pitch, 3, "Pitch floor (Hz)", initial[3], false);
+        AddText(pitch, 4, "Pitch ceiling (Hz)", initial[4], false);
+        AddText(pitch, 5, "Pitch time step (seconds; 0 = automatic)", initial[5], false);
+        AddText(pitch, 6, "Maximum candidates", initial[6], false);
+        AddText(pitch, 7, "Silence threshold", initial[7], false);
+        AddText(pitch, 8, "Voicing threshold", initial[8], false);
+        AddText(pitch, 9, "Octave cost", initial[9], false);
+        AddText(pitch, 10, "Octave jump cost", initial[10], false);
+        AddText(pitch, 11, "Voiced/unvoiced cost", initial[11], false);
+        AddText(pitch, 12, "Smoothing bandwidth (Hz; 999 = off, 19 = mild)", initial[12], false);
+        AddCheck(pitch, 13, "Warn about possible octave jumps", initial[13]);
+        AddChoice(output, 14, "Colour scheme", initial[14], new[] {
+            "Current AERoPlot palette", "Adjusted ColorBrewer Set1", "Colour-blind-friendly Dark2",
+            "Greyscale", "ZX Spectrum", "Praat native colours", "Other palette by name"
+        });
+        AddText(output, 15, "Other palette name", initial[15], false);
+        AddText(output, 16, "Output folder (blank = input folder)", initial[16], true);
+        AddCheck(output, 17, "Save individual plots", initial[17]);
+        AddCheck(output, 18, "Save superimposed plot", initial[18]);
+        AddChoice(output, 19, "PNG resolution", initial[19], new[] { "300 dpi", "600 dpi" });
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft,
+            AutoSize = true, Padding = new Padding(6) };
+        var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
+        buttons.Controls.Add(cancel);
+        buttons.Controls.Add(ok);
+        buttons.Controls.Add(apply);
+        buttons.Controls.Add(colours);
+        Controls.Add(tabs);
+        Controls.Add(buttons);
+        CancelButton = cancel;
+        AcceptButton = apply;
+        apply.Click += delegate { Submit(3, 0); };
+        ok.Click += delegate { Submit(4, 0); };
+        colours.Click += delegate { ChooseColourAction(); };
+    }
+
+    private static TableLayoutPanel NewPage(TabControl tabs, string name)
+    {
+        var page = new TabPage(name) { AutoScroll = true };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2,
+            Padding = new Padding(12) };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        page.Controls.Add(layout);
+        tabs.TabPages.Add(page);
+        return layout;
+    }
+
+    private void AddText(TableLayoutPanel layout, int index, string label, string value, bool browse)
+    {
+        var text = new TextBox { Text = value, Dock = DockStyle.Fill, Name = Keys[index] };
+        fields[index] = text;
+        var row = layout.RowCount++;
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left,
+            Margin = new Padding(3, 7, 3, 7) }, 0, row);
+        if (browse)
+        {
+            var panel = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2 };
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var button = new Button { Text = "Browse...", AutoSize = true };
+            button.Click += delegate {
+                using (var dialog = new FolderBrowserDialog())
+                {
+                    if (System.IO.Directory.Exists(text.Text)) dialog.SelectedPath = text.Text;
+                    if (dialog.ShowDialog(this) == DialogResult.OK) text.Text = dialog.SelectedPath;
+                }
+            };
+            panel.Controls.Add(text, 0, 0);
+            panel.Controls.Add(button, 1, 0);
+            layout.Controls.Add(panel, 1, row);
+        }
+        else layout.Controls.Add(text, 1, row);
+    }
+
+    private void AddCheck(TableLayoutPanel layout, int index, string label, string value)
+    {
+        var check = new CheckBox { Text = label, Checked = value == "1", AutoSize = true, Name = Keys[index] };
+        fields[index] = check;
+        var row = layout.RowCount++;
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(check, 0, row);
+        layout.SetColumnSpan(check, 2);
+    }
+
+    private void AddChoice(TableLayoutPanel layout, int index, string label, string value, string[] options)
+    {
+        int selected;
+        if (!int.TryParse(value, out selected) || selected < 1 || selected > options.Length)
+            throw new ArgumentException("The saved " + label + " setting is invalid.");
+        var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Name = Keys[index] };
+        combo.Items.AddRange(options);
+        combo.SelectedIndex = selected - 1;
+        fields[index] = combo;
+        var row = layout.RowCount++;
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+        layout.Controls.Add(combo, 1, row);
+    }
+
+    private void ChooseColourAction()
+    {
+        using (var dialog = new Form { Text = "Colour settings", Font = Font, StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+            ClientSize = new Size(470, 160) })
+        {
+            var choice = new ComboBox { Left = 15, Top = 45, Width = 440, DropDownStyle = ComboBoxStyle.DropDownList };
+            choice.Items.AddRange(new[] { "Add or change colour scheme (Praat dialog)",
+                "Re-sort by brightness", "Re-sort by maximal perceptual difference",
+                "Re-sort manually (Praat dialog)", "Restore the original default palette" });
+            choice.SelectedIndex = 0;
+            var confirm = new Button { Text = "Continue", DialogResult = DialogResult.OK, Left = 290, Top = 100, Width = 75 };
+            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Left = 375, Top = 100, Width = 75 };
+            dialog.Controls.Add(new Label { Text = "Changes update the shared current AERoPlot palette.", AutoSize = true, Left = 15, Top = 15 });
+            dialog.Controls.Add(choice);
+            dialog.Controls.Add(confirm);
+            dialog.Controls.Add(cancel);
+            dialog.AcceptButton = confirm;
+            dialog.CancelButton = cancel;
+            if (dialog.ShowDialog(this) == DialogResult.OK) Submit(2, choice.SelectedIndex + 1);
+        }
+    }
+
+    private void Submit(int action, int colourAction)
+    {
+        var values = new string[fields.Length];
+        for (int i = 0; i < fields.Length; i++)
+        {
+            var text = fields[i] as TextBox;
+            var check = fields[i] as CheckBox;
+            var choice = fields[i] as ComboBox;
+            values[i] = text != null ? text.Text : check != null ? (check.Checked ? "1" : "0") :
+                (choice.SelectedIndex + 1).ToString(CultureInfo.InvariantCulture);
+            if (values[i].IndexOfAny(new[] { '\t', '\r', '\n' }) >= 0)
+            {
+                MessageBox.Show(this, "Settings cannot contain tabs or line breaks.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+        var numbers = new double[13];
+        for (int i = 2; i <= 12; i++)
+        {
+            double n;
+            if ((!double.TryParse(values[i], NumberStyles.Float, CultureInfo.CurrentCulture, out n) &&
+                 !double.TryParse(values[i], NumberStyles.Float, CultureInfo.InvariantCulture, out n)) ||
+                double.IsNaN(n) || double.IsInfinity(n))
+            {
+                MessageBox.Show(this, "Enter a valid number for " + Keys[i].Replace('_', ' ') + ".", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            numbers[i] = n;
+            values[i] = n.ToString("R", CultureInfo.InvariantCulture);
+        }
+        if (action != 2)
+        {
+            string error = null;
+            if (!System.IO.Directory.Exists(values[0]))
+                error = "Choose an existing input folder.";
+            else if (string.IsNullOrWhiteSpace(values[1]))
+                error = "Enter an interval tier name or number.";
+            else if (numbers[2] < 1 || numbers[2] != Math.Floor(numbers[2]))
+                error = "Points per interval must be a positive integer.";
+            else if (numbers[3] <= 0 || numbers[4] <= numbers[3] || numbers[5] < 0 ||
+                numbers[6] < 2 || numbers[6] != Math.Floor(numbers[6]) ||
+                numbers[7] < 0 || numbers[7] > 1 || numbers[8] < 0 || numbers[8] > 1 ||
+                numbers[9] < 0 || numbers[10] < 0 || numbers[11] < 0 || numbers[12] <= 0)
+                error = "Invalid pitch settings. Check the floor, ceiling, time step, candidates, thresholds and costs.";
+            if (error != null)
+            {
+                MessageBox.Show(this, error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+        var lines = new List<string> { "action\t" + action, "colour_action\t" + colourAction };
+        for (int i = 0; i < Keys.Length; i++) lines.Add(Keys[i] + "\t" + values[i]);
+        Result = string.Join("\n", lines.ToArray()) + "\n";
+        DialogResult = DialogResult.OK;
+        Close();
+    }
+}
+
 internal sealed class AsyncPlotInfo
 {
     public string PreferencesDirectory;

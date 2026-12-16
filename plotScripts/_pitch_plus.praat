@@ -432,7 +432,7 @@ procedure pitchPlus: .plotType, .param2, .hz_ST, .paintSpect, .drawWaveform,
             Marks left every: 1, 200, "no", "yes", "no"
             Line width: 2
             Marks left every: 1000, 1, "yes", "yes", "no"
-            Text left: "yes", "Frequency (Hz)"
+            Text left: "yes", "Frequency (kHz)"
         else
             Marks right every: 1, 200, "no", "yes", "no"
             Line width: 2
@@ -467,7 +467,7 @@ procedure pitchPlus: .plotType, .param2, .hz_ST, .paintSpect, .drawWaveform,
     Marks bottom every: 1, niceTimeInterval.major, "yes", "yes", "no"
     Line width: 1
     Marks bottom every: 1, niceTimeInterval.minor, "no", "yes", "no"
-    Text bottom: "yes", "Time (secs)"
+    Text bottom: "yes", "Time (s)"
 
     if .plotType = 1 or .plotType = 2
         @pitch: .sound, .minF0, .maxF0

@@ -53,10 +53,14 @@ It can also draw the **intensity contour** alone or just the **spectrogram (and 
 ### **Normalize pitch contours**
 
 Choose **Praat > AERoPlot > Normalize pitch contours**. This batch workflow
-uses the native Praat settings dialog on all platforms. It remembers the last
-successful run's settings, including the input folder and an explicitly entered
-output folder. **Apply** runs the analysis and reopens the dialog; **OK** runs
-it and closes the dialog. Leave the output folder blank to keep using each input
+uses the chosen interface on Windows and the native Praat settings dialog on
+other platforms. The Windows dialog provides folder browsers and groups settings
+into Data, Pitch and Output tabs. Praat waits while the Windows dialog is open;
+the dialog closes when Praat performs analysis or opens a colour-management
+dialog. Both interfaces
+remember the last successful run's settings, including the input folder and an
+explicitly entered output folder. **Apply** runs the analysis and reopens the
+dialog; **OK** runs it and closes the dialog. Leave the output folder blank to keep using each input
 folder as the default. Enter a folder containing at least one `.wav` and
 `.TextGrid` pairs with matching basenames, representing
 repetitions of the same utterance. Enter the interval tier's name or number.
@@ -265,6 +269,12 @@ scripts you trust. `tests\normalized_pitch_form.praat` additionally tests the
 form and save-folder behaviour. Run it with `--pref-dir` set to an existing
 isolated preferences folder, and pass a new test folder and that preferences
 folder as its two arguments.
+`tests\windows_normalized_pitch.praat` exercises the Windows dialog on an
+interactive desktop with the same arguments. First try zero points and dismiss
+the validation message; then set points per interval to 12, press **Apply**,
+restore the default palette in **Colour settings**, press **OK**, and cancel
+the reopened test dialog after changing a field. It checks outputs, selection and
+remembered settings.
 
 On Windows, run `tests\table_tier_references_isolated.ps1` with `-Praat` and a
 new `-TestDirectory` to check tier name and number resolution, ambiguity and
@@ -290,7 +300,7 @@ code only collects settings; shared code validates them and does the work.
    interactively. Dropdown fields take the option text (for example `F1 and F2`
    or `300 dpi`), and tick boxes take 0 or 1. F1-F2, Ladefoged and
    formants-over-time forms are not available yet.
-3. **Windows interface** (Create Table, PitchPlus, Spectrogram, F1-F2, Ladefoged and Formants-over-time;
+3. **Windows interface** (Normalize pitch contours, Create Table, PitchPlus, Spectrogram, F1-F2, Ladefoged and Formants-over-time;
    the default on Windows): see below.
 
 Choose between the Praat and Windows interfaces with **Praat > AERoPlot >

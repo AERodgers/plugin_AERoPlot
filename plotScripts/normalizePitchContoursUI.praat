@@ -10,6 +10,11 @@ if size(normalizedOriginalSelection#) > 0
 endif
 
 normalizedDone = 0
+@getUIMode
+if getUIMode.mode$ = "windows"
+    @windowsNormalizedPitchDialog: normalizedVarsDir$
+    normalizedDone = 1
+endif
 while not normalizedDone
     beginPause: "AERoPlot: Normalize pitch contours"
         sentence: "Input folder", input_folder$
@@ -76,3 +81,4 @@ include _aeroplotFns.praat
 include _genFnBank.praat
 include _normalized_pitch.praat
 include _normalized_pitch_settings.praat
+include _windows_normalized_pitch_ui.praat
