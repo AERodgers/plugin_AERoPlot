@@ -451,10 +451,14 @@ procedure pitchPlus: .plotType, .param2, .hz_ST, .paintSpect, .drawWaveform,
         selectObject: .refTier
         .textGridFontCommand$ = .textGridFont$[.textGridFont]
         '.textGridFontCommand$'
-        Font size: 12
+        Font size: 18
+         Select outer viewport: layout_left - 0.35, layout_right + 0.35,
+        ... layout_plot_top - 0.23, layout_image_bottom + 0.23
         Draw: .minT, .maxT, .showBoundaries, "yes", "no"
         '.fontCommand$'
         Font size: 12
+        Select outer viewport: layout_left, layout_right,
+        ... layout_plot_top, layout_image_bottom
         Line width: 1
         Draw inner box
     endif
